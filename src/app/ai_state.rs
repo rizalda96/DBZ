@@ -27,8 +27,8 @@ pub struct AiTarget {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChatItem {
-    /// The text and the names of the images sent with it.
-    User { text: String, images: Vec<String> },
+    /// The text and the images sent with it.
+    User { text: String, images: Vec<AiImage> },
     Assistant(Vec<Segment>),
     /// A tool the AI used: what it did, and what came back (cut) or why it failed.
     Tool { label: String, detail: String, ok: bool },
@@ -53,6 +53,17 @@ pub(super) enum Step {
     Stale,
 }
 
+/// The models the chat's picker offers, fetched when the picker first opens.
+#[derive(Default)]
+pub enum ModelList {
+    #[default]
+    NotLoaded,
+    Loading,
+    /// An empty name stands for the backend's default model.
+    Ready(Vec<String>),
+    Failed(String),
+}
+
 #[derive(Default)]
 pub struct AiChat {
     /// The panel is shown.
@@ -64,6 +75,7 @@ pub struct AiChat {
     pub target: Option<AiTarget>,
     pub items: Vec<ChatItem>,
     pub busy: Option<AiBusy>,
+    pub models: ModelList,
     history: Vec<ChatMsg>,
     turn: u64,
     rounds: u32,
@@ -75,7 +87,7 @@ impl AiChat {
         self.turn += 1;
         self.rounds = 0;
         let images = std::mem::take(&mut self.attachments);
-        self.items.push(ChatItem::User { text: text.clone(), images: images.iter().map(|i| i.name.clone()).collect() });
+        self.items.push(ChatItem::User { text: text.clone(), images: images.clone() });
         self.history.push(ChatMsg { role: Role::User, text, images });
         self.set_busy(THINKING);
         self.turn

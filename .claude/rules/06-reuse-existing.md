@@ -18,9 +18,9 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `ribbon_btn(ui, icon, label, selected, enabled)`, `ribbon_sep(ui)` | tombol besar ribbon |
 | `menu_item(ui, acts, label, act)`, `context_menu(resp, add)`, `menu_style`, `menu_config()` | menu dropdown/klik kanan |
 | `result_grid(ui, id, rs, sel, sorted) -> Option<usize>` | grid hasil read-only (query, users); mengembalikan kolom yang header-nya diklik, pemanggil yang mengurutkan (`sort_rows` di `domain/result.rs`) |
-| `ObjectTable { headers, rows }.show(ui, id, row, on)` + `ObjRow`, `RowEv` | daftar objek di tab Objects |
+| `ObjectTable { headers, rows }.show(ui, id, row, on) -> Option<TableEv>` + `ObjRow`, `RowEv` | daftar objek di tab Objects; `TableEv` = klik/drag di area kosong |
 | `tree_row(ui, TreeItem { .. })` | baris pohon koneksi |
-| `header_cell(ui)`, `cell_lines(ui, rect)`, `cell_text(ui, cell, color)`, `col_width(..)`, `arrow(p, c, r, Arrow, color)` | bagian grid |
+| `header_cell(ui)`, `cell_lines(ui, rect)`, `cell_text(ui, cell, color)`, `GRID_COLUMN_WIDTH`, `arrow(p, c, r, Arrow, color)` | bagian grid |
 | `search_combo(ui, (salt, width), value, options)` | `ComboBox` dengan daftar yang bisa dicari + entri kosong |
 | `sql_preview(ui, statements, empty)` | halaman "SQL Preview" designer (read-only, berwarna) |
 | `search_list(ui, id, current, options)`, `multi_search_list(ui, id, chosen, options)`, `forget_search(ui, id)` | isi dropdown yang bisa dicari, satu pilihan atau centang banyak (pakai di `Popup`/`ComboBox` dengan `CloseOnClickOutside`) |
@@ -67,6 +67,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `fmt_time`, `now_string`, `fmt_bytes`, `sanitize`, `default_dir`, `data_dir` | `shared/` | helper umum |
 | `Store::folder`, `Store::list_sql_files` | `app/persistence.rs` | folder query/backup tersimpan |
 | `ai::{parse_reply, segments, format_sets, format_objects, format_table, clip, system_prompt, backend_for}` | `ai/` | protokol alat AI, potong hasil untuk AI, system prompt, pilih backend |
+| `worker::list_ai_models(cfg, work_dir, tx, ctx)`, `AiBackend::models`, `AiConfig::{current_model, set_model}` | `worker/ai_thread.rs`, `ai/`, `domain/ai.rs` | daftar model untuk pemilih model di chat AI (9router: `GET /models`; CLI: default + alias) |
 | `worker::ask_ai(AiAsk, tx, ctx)`, `Req::AiRead` | `worker/ai_thread.rs`, `worker/ai_reads.rs` | panggil AI di thread sendiri (flag cancel); alat baca AI di koneksi milik AI |
 
 ### Model app — `crate::app`
@@ -74,6 +75,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 |---|---|
 | `Workspace::{conn, conn_mut, db_mut, kind_of, dialect_of, query_target, tab_mut, showing, refresh_acts}` | akses state |
 | `Sel::{conn, db, in_schema, conn_db}`, `ObjRef::new`, `FolderRef` | selection dan referensi objek/folder |
+| `Sel::{click, pick_all, pick_span, unpick, keep_listed, holds, picked_names}` + `Pick` (`app/multi_select.rs`) | pilih banyak objek di tab Objects: Shift+klik, Ctrl+klik, Ctrl+A; `Sel.obj` tetap jangkar |
 | `Dbz::{send, confirm, alert, save_config, scan_files}` | kirim `Req`, dialog konfirmasi, simpan |
 | `AiChat` (`begin_turn`, `accept` → `Step`, `tool_result`, `stop`, `reset`), `ChatItem`, `AiTarget` | state panel chat AI tanpa egui (`app/ai_state.rs`); loop-nya di `app/ai_actions.rs` |
 

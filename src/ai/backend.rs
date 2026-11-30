@@ -13,6 +13,9 @@ pub trait AiBackend: Send {
     /// The assistant's next message after `msgs`. Returns early with
     /// [`AiError::Cancelled`] once `cancel` is set, where the backend can stop.
     fn complete(&self, system: &str, msgs: &[ChatMsg], cancel: &AtomicBool) -> Result<String, AiError>;
+
+    /// The models the chat's picker offers. An empty name stands for the backend's default.
+    fn models(&self) -> Result<Vec<String>, AiError>;
 }
 
 #[derive(Debug, PartialEq)]

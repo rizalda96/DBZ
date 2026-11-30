@@ -155,6 +155,9 @@ pub struct Sel {
     /// Narrows the Objects tab to one schema.
     pub schema: Option<String>,
     pub obj: Option<String>,
+    /// Several objects picked in the Objects list (Shift/Ctrl+click, Ctrl+A); empty when
+    /// only `obj` is selected. `obj` stays the anchor and the object the Info pane shows.
+    pub picked: Vec<String>,
 }
 
 impl Sel {

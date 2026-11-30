@@ -6,10 +6,9 @@ use egui_extras::{Column, TableBuilder, TableRow};
 use super::cell_menu::{self, CellCmd};
 use super::{reload, DataTab};
 use crate::app::Act;
-use crate::domain::Row;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{pal, CHANGED_DOT};
-use crate::ui::widgets::{arrow, cell_lines, cell_text, col_width, context_menu, header_cell, Arrow};
+use crate::ui::widgets::{arrow, cell_lines, cell_text, context_menu, header_cell, Arrow, GRID_COLUMN_WIDTH};
 
 /// What the user did in the grid this frame, applied after drawing.
 #[derive(Default)]
@@ -29,7 +28,6 @@ pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<
 
 fn table(ui: &mut Ui, t: &mut DataTab, editable: bool, ev: &mut Events) {
     let keys: Vec<bool> = t.columns.iter().map(|c| t.fields.iter().any(|f| &f.name == c && f.key)).collect();
-    let preview: Vec<Row> = t.rows.iter().take(50).map(|r| r.cur.clone()).collect();
     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
     let mut tb = TableBuilder::new(ui)
         .id_salt(("dgrid", t.id))
@@ -39,10 +37,7 @@ fn table(ui: &mut Ui, t: &mut DataTab, editable: bool, ev: &mut Events) {
         .auto_shrink(false)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(Column::exact(36.0));
-    for (i, c) in t.columns.iter().enumerate() {
-        let key_room = if keys[i] { 16.0 } else { 0.0 };
-        tb = tb.column(Column::initial(col_width(c, &preview, i) + key_room).at_least(40.0).clip(true));
-    }
+    tb = tb.columns(Column::initial(GRID_COLUMN_WIDTH).at_least(40.0).clip(true), t.columns.len());
     if let Some(r) = t.scroll_to.take() {
         tb = tb.scroll_to_row(r, None);
     }

@@ -134,6 +134,10 @@ pub enum Act {
     AiRemoveAttachment(usize),
     /// Opens a file picker for images to attach.
     AiPickImages,
+    /// Fetches the models the AI backend offers, for the chat's picker.
+    AiLoadModels,
+    /// The model the AI uses from the next message; empty = the backend's default.
+    AiSetModel(String),
     ShowAiSettings,
     SaveAiSettings(AiConfig),
     TestAi(AiConfig),

@@ -77,12 +77,13 @@ impl Dbz {
         if self.ai.open {
             let can_start = self.ai.target.is_some() || ws.sel.conn_db().is_some();
             let chat = &mut self.ai;
+            let model = self.settings.ai.current_model();
             egui::Panel::right("ai")
                 .resizable(true)
                 .default_size(360.0)
                 .min_size(260.0)
                 .frame(bordered(pal().surface).inner_margin(egui::Margin::same(6)))
-                .show(ui, |ui| panes::ai_chat(ui, chat, can_start, acts));
+                .show(ui, |ui| panes::ai_chat(ui, chat, (can_start, model), acts));
         }
         if prefs.show_info {
             egui::Panel::right("info")

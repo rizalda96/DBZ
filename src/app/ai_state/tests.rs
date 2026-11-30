@@ -70,7 +70,7 @@ fn ai_error_ends_turn_with_message() {
 }
 
 fn png(name: &str) -> AiImage {
-    AiImage { name: name.into(), media_type: "image/png".into(), data: vec![1, 2, 3] }
+    AiImage { name: name.into(), media_type: "image/png".into(), data: vec![1, 2, 3].into() }
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn attachments_go_with_the_next_message_only() {
     c.begin_turn("lihat ini".into());
     assert_eq!(c.history()[0].images.len(), 1);
     assert!(c.attachments.is_empty());
-    assert!(matches!(&c.items[0], ChatItem::User { images, .. } if images == &["a.png".to_string()]));
+    assert!(matches!(&c.items[0], ChatItem::User { images, .. } if images.len() == 1 && images[0].name == "a.png"));
 }
 
 #[test]

@@ -38,6 +38,24 @@ pub struct AiConfig {
     pub model: String,
 }
 
+impl AiConfig {
+    /// The model the chosen backend uses; empty means the backend's default.
+    pub fn current_model(&self) -> &str {
+        match self.backend {
+            AiBackendKind::ClaudeCli => &self.cli_model,
+            AiBackendKind::OpenAiCompat => &self.model,
+        }
+    }
+
+    /// Sets the model of the chosen backend; the other backend keeps its own.
+    pub fn set_model(&mut self, model: String) {
+        match self.backend {
+            AiBackendKind::ClaudeCli => self.cli_model = model,
+            AiBackendKind::OpenAiCompat => self.model = model,
+        }
+    }
+}
+
 impl Default for AiConfig {
     fn default() -> Self {
         AiConfig {
@@ -66,7 +84,8 @@ pub struct AiImage {
     pub name: String,
     /// `image/png`, `image/jpeg`, `image/gif` or `image/webp`.
     pub media_type: String,
-    pub data: Vec<u8>,
+    /// Shared, so the chat can show the picture without copying it.
+    pub data: std::sync::Arc<[u8]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

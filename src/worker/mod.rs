@@ -6,7 +6,7 @@ mod ai_thread;
 mod handlers;
 mod protocol;
 
-pub use ai_thread::{ask_ai, AiAsk, AiReply};
+pub use ai_thread::{ask_ai, list_ai_models, AiAsk, AiReply};
 pub use protocol::{PageQuery, Purpose, Reply, Req, Resp, TablePage};
 
 use std::sync::mpsc::{Receiver, Sender};

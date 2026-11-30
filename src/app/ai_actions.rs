@@ -11,7 +11,7 @@ use eframe::egui::ColorImage;
 use super::ai_images::{image_from_file, image_from_pixels};
 use super::ai_state::{AiTarget, Step};
 use super::{Dbz, Dialog, ObjRef};
-use crate::ai::{clip, system_prompt, PromptContext};
+use crate::ai::{clip, system_prompt, AiError, PromptContext};
 use crate::domain::{AiConfig, AiImage, AiTool, ChatMsg, DbRead, Role};
 use crate::shared::data_dir;
 use crate::worker::{self, ask_ai, AiAsk, AiReply, Reply, ReplyTo, Req, Resp};
@@ -41,6 +41,9 @@ struct Proposal {
 pub(super) struct AiRuntime {
     ai_tx: Sender<AiReply>,
     ai_rx: Receiver<AiReply>,
+    /// Model lists for the chat's picker.
+    pub(super) models_tx: Sender<Result<Vec<String>, AiError>>,
+    pub(super) models_rx: Receiver<Result<Vec<String>, AiError>>,
     db: Option<AiDb>,
     cancel: Option<Arc<AtomicBool>>,
     /// A read was sent to the AI's connection and its answer hasn't come yet.
@@ -55,11 +58,12 @@ pub(super) struct AiRuntime {
 impl AiRuntime {
     pub(super) fn new() -> Self {
         let (ai_tx, ai_rx) = std::sync::mpsc::channel();
-        AiRuntime { ai_tx, ai_rx, db: None, cancel: None, reading: false, proposal: None, tool_label: String::new(), pending_view: None }
+        let (models_tx, models_rx) = std::sync::mpsc::channel();
+        AiRuntime { ai_tx, ai_rx, models_tx, models_rx, db: None, cancel: None, reading: false, proposal: None, tool_label: String::new(), pending_view: None }
     }
 }
 
-fn ai_dir() -> std::path::PathBuf {
+pub(super) fn ai_dir() -> std::path::PathBuf {
     data_dir().join("ai")
 }
 
@@ -107,6 +111,7 @@ impl Dbz {
 
     /// Handles AI replies and the AI connection's answers that arrived since the last frame.
     pub(super) fn ai_poll(&mut self) {
+        self.ai_models_poll();
         while let Ok(reply) = self.ai_rt.ai_rx.try_recv() {
             if reply.turn == TEST_TURN {
                 self.ai_test_done(reply.result.map_err(|e| e.to_string()));
@@ -313,6 +318,8 @@ impl Dbz {
 
     pub(super) fn save_ai_settings(&mut self, cfg: AiConfig) {
         self.settings.ai = cfg;
+        // Another backend or URL offers other models.
+        self.ai.models = super::ModelList::NotLoaded;
         match self.store.save_settings(&self.settings) {
             Ok(()) => self.status = "AI settings saved".into(),
             Err(e) => self.status = e,

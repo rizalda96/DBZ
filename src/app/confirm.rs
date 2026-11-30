@@ -52,5 +52,6 @@ impl Dbz {
         self.ws.tabs.retain(|t| !matches!(t, Tab::Data(d) if d.cid == cid && d.db == db && names.contains(&d.table)));
         self.ws.active = self.ws.active.min(self.ws.tabs.len());
         self.ws.sel.obj = None;
+        self.ws.sel.picked.clear();
     }
 }

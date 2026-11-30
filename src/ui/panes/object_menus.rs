@@ -104,6 +104,26 @@ pub(super) fn object_menu(ui: &mut Ui, mode: ObjMode, obj: &ObjRef, acts: &mut V
     }
 }
 
+/// Menu for several picked objects of `obj`'s database: what acts on all of them at once.
+pub(super) fn multi_menu(ui: &mut Ui, mode: ObjMode, obj: &ObjRef, names: &[String], acts: &mut Vec<Act>) {
+    let kind = match mode {
+        ObjMode::Tables => Some(RelationKind::Table),
+        ObjMode::Views => Some(RelationKind::View),
+        ObjMode::MatViews => Some(RelationKind::MatView),
+        ObjMode::Functions | ObjMode::Queries | ObjMode::Backups | ObjMode::Users => None,
+    };
+    if let Some(kind) = kind {
+        let label = format!("Delete {} {}s", names.len(), kind.title());
+        menu_item(ui, acts, &label, Act::DropTables(obj.cid, obj.db.clone(), names.to_vec(), kind));
+    }
+    if ui.button("Copy Names").clicked() {
+        ui.ctx().copy_text(names.join("\n"));
+        ui.close();
+    }
+    ui.separator();
+    refresh_item(ui, acts, Act::RefreshDb(obj.cid, obj.db.clone()));
+}
+
 /// Functions and procedures. Delete names FUNCTION here; the app uses the real kind.
 fn routine_menu(ui: &mut Ui, obj: &ObjRef, acts: &mut Vec<Act>) {
     menu_item(ui, acts, "Design Function", Act::DesignRoutine(obj.clone()));

@@ -5,6 +5,7 @@
 mod actions;
 mod ai_actions;
 mod ai_images;
+mod ai_models;
 mod ai_state;
 mod confirm;
 mod conn_actions;
@@ -15,6 +16,7 @@ mod exec_replies;
 mod file_actions;
 mod frame;
 mod matview_actions;
+mod multi_select;
 mod view_actions;
 mod persistence;
 mod replies;
@@ -25,7 +27,8 @@ mod tab_actions;
 mod tabs;
 
 pub use actions::{Act, Confirm, FolderRef, ObjRef};
-pub use ai_state::{AiBusy, AiChat, ChatItem};
+pub use ai_state::{AiBusy, AiChat, ChatItem, ModelList};
+pub use multi_select::Pick;
 pub use dialog_state::{ConnDialog, Dialog, DialogState, RunningTask};
 pub use state::{ConnState, ConnStatus, DbState, ObjMode, PaneState, Sel, Workspace};
 pub use tabs::Tab;
@@ -80,6 +83,8 @@ impl Dbz {
         let store = Store::new(screenshot.is_none());
         let settings = if screenshot.is_some() { Settings::from_env() } else { store.load_settings() };
         setup_style(&cc.egui_ctx, settings.theme);
+        // Decoders for the pictures in the AI chat.
+        egui_extras::install_image_loaders(&cc.egui_ctx);
         let cfgs: Vec<ConnConfig> = store.load_connections();
         let next_conn = cfgs.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let (tx, rx) = std::sync::mpsc::channel();

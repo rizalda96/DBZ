@@ -27,7 +27,14 @@ pub struct ClaudeCli {
     pub work_dir: PathBuf,
 }
 
+/// The default, then the aliases `--model` accepts. A full model id can still be set in AI Settings.
+pub(super) const CLI_MODELS: [&str; 4] = ["", "sonnet", "opus", "haiku"];
+
 impl AiBackend for ClaudeCli {
+    fn models(&self) -> Result<Vec<String>, AiError> {
+        Ok(CLI_MODELS.iter().map(|m| m.to_string()).collect())
+    }
+
     fn complete(&self, system: &str, msgs: &[ChatMsg], cancel: &AtomicBool) -> Result<String, AiError> {
         let io = |e: std::io::Error| AiError::Spawn(e.to_string());
         std::fs::create_dir_all(&self.work_dir).map_err(io)?;

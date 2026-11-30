@@ -25,6 +25,16 @@ pub struct AiReply {
     pub result: Result<String, AiError>,
 }
 
+/// Lists the models `cfg`'s backend offers, in the background.
+pub fn list_ai_models(cfg: AiConfig, work_dir: PathBuf, tx: Sender<Result<Vec<String>, AiError>>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let result = backend_for(&cfg, work_dir).models();
+        // The app owns the receiver; if it is gone the app is closing and nobody needs the list.
+        let _ = tx.send(result);
+        ctx.request_repaint();
+    });
+}
+
 /// Asks the AI in the background; setting the returned flag stops the request where
 /// the backend can stop.
 pub fn ask_ai(ask: AiAsk, tx: Sender<AiReply>, ctx: egui::Context) -> Arc<AtomicBool> {

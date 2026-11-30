@@ -2,7 +2,7 @@ use std::path::Path;
 
 use super::backend::AiError;
 use super::claude_cli::{args, parse_output, parse_stream_output, program, stream_input, transcript};
-use super::openai::{parse_response, request_body};
+use super::openai::{parse_models, parse_response, request_body};
 use super::prompt::{system_prompt, PromptContext};
 use super::protocol::{format_sets, parse_reply, segments, Parsed, MAX_TOTAL};
 use crate::domain::{AiConfig, AiImage, AiTool, ChatMsg, DbKind, DbRead, ResultSet, Role, Row, Segment};
@@ -83,6 +83,23 @@ fn openai_body_maps_roles() {
 }
 
 #[test]
+fn models_list_is_sorted_ids() {
+    let body = r#"{"object":"list","data":[{"id":"gpt-4o"},{"id":"cc/claude-sonnet"},{"id":"gpt-4o"}]}"#;
+    assert_eq!(parse_models(body).ok(), Some(vec!["cc/claude-sonnet".to_string(), "gpt-4o".to_string()]));
+    assert!(parse_models(r#"{"error":"nope"}"#).is_err());
+}
+
+#[test]
+fn model_follows_the_chosen_backend() {
+    let mut cfg = AiConfig { model: "gpt-x".into(), ..AiConfig::default() };
+    assert_eq!(cfg.current_model(), "");
+    cfg.set_model("opus".into());
+    assert_eq!((cfg.cli_model.as_str(), cfg.model.as_str()), ("opus", "gpt-x"));
+    cfg.backend = crate::domain::AiBackendKind::OpenAiCompat;
+    assert_eq!(cfg.current_model(), "gpt-x");
+}
+
+#[test]
 fn openai_response_and_error() {
     assert_eq!(parse_response(r#"{"choices":[{"message":{"content":"ok"}}]}"#).ok().as_deref(), Some("ok"));
     assert!(matches!(parse_response(r#"{"error":{"message":"bad key"}}"#), Err(AiError::BadResponse(m)) if m.contains("bad key")));
@@ -122,7 +139,7 @@ fn a_cli_folder_means_the_claude_inside_it() {
 }
 
 fn with_image(text: &str) -> ChatMsg {
-    let image = AiImage { name: "shot.png".into(), media_type: "image/png".into(), data: vec![1, 2, 3] };
+    let image = AiImage { name: "shot.png".into(), media_type: "image/png".into(), data: vec![1, 2, 3].into() };
     ChatMsg { role: Role::User, text: text.into(), images: vec![image] }
 }
 

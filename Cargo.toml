@@ -1,6 +1,6 @@
 [package]
 name = "dbz"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2021"
 description = "Desktop database manager for MySQL, MariaDB, PostgreSQL and SQL Server"
 authors = ["rizalda96"]
@@ -22,8 +22,9 @@ depends = ["libxkbcommon0", "libgl1", "libwayland-client0", "libx11-6", "xdg-des
 [dependencies]
 # `wayland` and `x11` are the Linux window backends (ignored on Windows and macOS).
 eframe = { version = "0.37", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "persistence", "wayland", "x11"] }
-egui_extras = { version = "0.37", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png"] }
+# `image`: decodes the pictures shown in the AI chat.
+egui_extras = { version = "0.37", default-features = false, features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 mysql = { version = "28", default-features = false, features = ["minimal-rust"] }
 postgres = { version = "0.19" }
 rfd = "0.18"

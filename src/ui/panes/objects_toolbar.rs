@@ -14,12 +14,14 @@ struct Target {
     has_db: bool,
     has_obj: bool,
     obj: ObjRef,
+    /// Every selected object, for Delete (several after Shift/Ctrl+click or Ctrl+A).
+    picked: Vec<String>,
 }
 
 pub(super) fn show(ui: &mut Ui, ws: &Workspace, filter: &mut String, acts: &mut Vec<Act>) {
     let obj = ObjRef { cid: ws.sel.cid.unwrap_or(0), db: ws.sel.db.clone().unwrap_or_default(), name: ws.sel.obj.clone().unwrap_or_default() };
     let has_db = ws.sel.cid.is_some() && ws.sel.db.is_some();
-    let t = Target { has_db, has_obj: has_db && ws.sel.obj.is_some(), obj };
+    let t = Target { has_db, has_obj: has_db && ws.sel.obj.is_some(), obj, picked: ws.sel.picked_names() };
     toolbar_frame().show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -61,7 +63,7 @@ fn table_buttons(ui: &mut Ui, t: &Target, sel_obj: Option<String>, b: &mut Butto
     b(ui, Icon::Table, "Open Table", t.has_obj, Act::OpenTable(o.clone(), false));
     b(ui, Icon::Design, "Design Table", t.has_obj, Act::DesignTable(o.cid, o.db.clone(), Some(o.name.clone())));
     b(ui, Icon::Add, "New Table", t.has_db, Act::DesignTable(o.cid, o.db.clone(), None));
-    b(ui, Icon::Delete, "Delete Table", t.has_obj, Act::DropTables(o.cid, o.db.clone(), vec![o.name.clone()], RelationKind::Table));
+    b(ui, Icon::Delete, "Delete Table", t.has_obj, Act::DropTables(o.cid, o.db.clone(), t.picked.clone(), RelationKind::Table));
     tool_sep(ui);
     b(ui, Icon::Import, "Import Wizard", t.has_db, Act::Import(o.cid, o.db.clone(), sel_obj));
     b(ui, Icon::Export, "Export Wizard", t.has_obj, Act::Export(o.clone()));
@@ -77,12 +79,12 @@ fn code_buttons(ui: &mut Ui, ws: &Workspace, t: &Target, b: &mut Button) {
             b(ui, Icon::View, "Open View", t.has_obj, Act::OpenTable(o.clone(), true));
             b(ui, Icon::Design, "Design View", t.has_obj, Act::DesignView(o.clone()));
             b(ui, Icon::Add, "New View", t.has_db, Act::NewQuery(o.cid, o.db.clone(), tpl.new_view.into()));
-            b(ui, Icon::Delete, "Delete View", t.has_obj, Act::DropTables(o.cid, o.db.clone(), vec![o.name.clone()], RelationKind::View));
+            b(ui, Icon::Delete, "Delete View", t.has_obj, Act::DropTables(o.cid, o.db.clone(), t.picked.clone(), RelationKind::View));
         }
         ObjMode::MatViews => {
             b(ui, Icon::MatView, "Open Materialized View", t.has_obj, Act::OpenTable(o.clone(), true));
             b(ui, Icon::Add, "New Materialized View", t.has_db, Act::NewMatView(o.cid, o.db.clone()));
-            b(ui, Icon::Delete, "Delete Materialized View", t.has_obj, Act::DropTables(o.cid, o.db.clone(), vec![o.name.clone()], RelationKind::MatView));
+            b(ui, Icon::Delete, "Delete Materialized View", t.has_obj, Act::DropTables(o.cid, o.db.clone(), t.picked.clone(), RelationKind::MatView));
         }
         ObjMode::Functions => {
             b(ui, Icon::Design, "Design Function", t.has_obj, Act::DesignRoutine(o.clone()));

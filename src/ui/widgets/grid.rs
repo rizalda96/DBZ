@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, pos2, Color32, Pos2, Rect, RichText, Stroke, Ui};
 
-use crate::domain::{Cell, Row};
+use crate::domain::Cell;
 use crate::ui::theme::pal;
 
 const NULL_TEXT: &str = "(Null)";
@@ -59,9 +59,5 @@ fn one_line(s: &str) -> String {
     s.chars().take(MAX_CELL_CHARS).map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect()
 }
 
-/// A starting column width that fits the header and the first rows.
-pub fn col_width(name: &str, rows: &[Row], idx: usize) -> f32 {
-    let header = name.chars().count() as f32 * 7.5 + 30.0;
-    let widest = rows.iter().take(50).filter_map(|r| r.get(idx).cloned().flatten()).map(|v| v.chars().count().min(60) as f32 * 7.0 + 16.0).fold(header, f32::max);
-    widest.clamp(60.0, 360.0)
-}
+/// Starting width of every column of the data and result grids; each can be resized.
+pub const GRID_COLUMN_WIDTH: f32 = 150.0;

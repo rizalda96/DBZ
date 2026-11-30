@@ -88,6 +88,8 @@ impl Dbz {
             Act::AiAttachFile(path) => self.ai_attach(image_from_file(&path)),
             Act::AiAttachPixels(img) => self.ai_attach_pixels(&img),
             Act::AiPickImages => self.ai_pick_images(),
+            Act::AiLoadModels => self.ai_load_models(),
+            Act::AiSetModel(model) => self.ai_set_model(model),
             Act::AiRemoveAttachment(i) => {
                 if i < self.ai.attachments.len() {
                     self.ai.attachments.remove(i);

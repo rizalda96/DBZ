@@ -33,7 +33,7 @@ pub(super) fn image_from_file(path: &Path) -> Result<AiImage, String> {
         let sizes = (fmt_bytes(data.len() as u64), fmt_bytes(MAX_IMAGE_BYTES as u64));
         return Err(format!("{} is {}; the limit is {}. Paste it as a screenshot instead: pasted images are shrunk to fit.", name, sizes.0, sizes.1));
     }
-    Ok(AiImage { name, media_type: media_type.into(), data })
+    Ok(AiImage { name, media_type: media_type.into(), data: data.into() })
 }
 
 /// A pasted picture (`width` × `height` RGBA pixels) as PNG, shrunk until it fits.
@@ -43,7 +43,7 @@ pub(super) fn image_from_pixels((width, height): (u32, u32), rgba: Vec<u8>, name
     loop {
         let png = encode_png(&fit(&img, side))?;
         if png.len() <= MAX_IMAGE_BYTES {
-            return Ok(AiImage { name, media_type: "image/png".into(), data: png });
+            return Ok(AiImage { name, media_type: "image/png".into(), data: png.into() });
         }
         if side <= MIN_SIDE {
             return Err("The pasted image is too detailed to send, even shrunk".into());

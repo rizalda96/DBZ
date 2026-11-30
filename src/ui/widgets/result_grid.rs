@@ -4,7 +4,7 @@
 use eframe::egui::{self, pos2, vec2, RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
-use super::grid::{arrow, cell_lines, cell_text, col_width, header_cell, Arrow};
+use super::grid::{arrow, cell_lines, cell_text, header_cell, Arrow, GRID_COLUMN_WIDTH};
 use super::menu::context_menu;
 use crate::domain::{Cell, ResultSet, Row};
 use crate::ui::theme::pal;
@@ -34,9 +34,7 @@ fn table(ui: &mut Ui, rs: &ResultSet, sel: &mut Option<(usize, usize)>, sorted: 
         .auto_shrink(false)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
         .column(Column::exact(36.0));
-    for (i, c) in columns.iter().enumerate() {
-        tb = tb.column(Column::initial(col_width(c, rows, i)).at_least(40.0).clip(true));
-    }
+    tb = tb.columns(Column::initial(GRID_COLUMN_WIDTH).at_least(40.0).clip(true), columns.len());
     tb.header(24.0, |mut h| {
         h.col(|ui| {
             header_cell(ui);

@@ -3,16 +3,21 @@
 
 use eframe::egui::{self, FontId, RichText, Stroke, Ui};
 
-use crate::app::{Act, AiBusy, AiChat, ChatItem};
-use crate::domain::AiImage;
+use crate::app::{Act, AiBusy, AiChat, ChatItem, ModelList};
+use crate::domain::{AiImage, Segment};
 use crate::shared::fmt_bytes;
-use crate::domain::Segment;
 use crate::ui::theme::pal;
-use crate::ui::widgets::sql_layouter;
+use crate::ui::widgets::{forget_search, search_list, sql_layouter};
 
 const INPUT_ID: &str = "dbz_ai_input";
+/// Longest side of a picture in a sent message, and of one waiting to be sent.
+const SHOWN_SIDE: f32 = 220.0;
+const THUMB_SIDE: f32 = 56.0;
+/// How the picker shows the backend's default model (an empty name).
+const DEFAULT_MODEL: &str = "Default";
 
-pub fn ai_chat(ui: &mut Ui, chat: &mut AiChat, can_start: bool, acts: &mut Vec<Act>) {
+/// `model` is the model in use; empty means the backend's default.
+pub fn ai_chat(ui: &mut Ui, chat: &mut AiChat, (can_start, model): (bool, &str), acts: &mut Vec<Act>) {
     dropped_images(ui, can_start, acts);
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
         input(ui, chat, can_start, acts);
@@ -24,6 +29,7 @@ pub fn ai_chat(ui: &mut Ui, chat: &mut AiChat, can_start: bool, acts: &mut Vec<A
         }
         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             header(ui, chat, can_start, acts);
+            model_picker(ui, &chat.models, model, acts);
             ui.separator();
             messages(ui, &chat.items, acts);
         });
@@ -51,6 +57,48 @@ fn header(ui: &mut Ui, chat: &AiChat, can_start: bool, acts: &mut Vec<Act>) {
         (None, false) => "Select a database in the tree to start".into(),
     };
     ui.add(egui::Label::new(RichText::new(target).size(11.5).color(pal().muted)).truncate());
+}
+
+/// The model in use, switchable from a searchable list the backend provides.
+fn model_picker(ui: &mut Ui, models: &ModelList, model: &str, acts: &mut Vec<Act>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Model").size(11.5).color(pal().muted));
+        let shown = if model.is_empty() { DEFAULT_MODEL } else { model };
+        let search = ui.scope_id().with("ai_model_search");
+        let combo = egui::ComboBox::from_id_salt("ai_model").selected_text(shown).width((ui.available_width() - 34.0).max(80.0));
+        let open = combo.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| model_list(ui, (search, shown), models, acts));
+        if open.inner.is_none() {
+            forget_search(ui, search);
+        }
+        if ui.small_button("↻").on_hover_text("Reload the model list").clicked() {
+            acts.push(Act::AiLoadModels);
+        }
+    });
+}
+
+/// The picker's list; asks for the models the first time it opens.
+fn model_list(ui: &mut Ui, (search, shown): (egui::Id, &str), models: &ModelList, acts: &mut Vec<Act>) {
+    match models {
+        ModelList::NotLoaded => {
+            acts.push(Act::AiLoadModels);
+            ui.spinner();
+        }
+        ModelList::Loading => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Loading models…");
+            });
+        }
+        ModelList::Failed(e) => {
+            ui.add(egui::Label::new(RichText::new(e).color(pal().err)).wrap());
+        }
+        ModelList::Ready(list) => {
+            let names = list.iter().map(|m| if m.is_empty() { DEFAULT_MODEL } else { m.as_str() });
+            if let Some(picked) = search_list(ui, search, shown, names) {
+                acts.push(Act::AiSetModel(if picked == DEFAULT_MODEL { String::new() } else { picked }));
+            }
+        }
+    }
 }
 
 fn messages(ui: &mut Ui, items: &[ChatItem], acts: &mut Vec<Act>) {
@@ -83,16 +131,28 @@ fn chat_item(ui: &mut Ui, i: usize, item: &ChatItem, acts: &mut Vec<Act>) {
     }
 }
 
-fn user_message(ui: &mut Ui, text: &str, images: &[String]) {
+fn user_message(ui: &mut Ui, text: &str, images: &[AiImage]) {
     egui::Frame::new().fill(pal().sel_bg).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
         if !text.is_empty() {
             ui.add(egui::Label::new(text).wrap().selectable(true));
         }
-        if !images.is_empty() {
-            ui.label(RichText::new(format!("Images: {}", images.join(", "))).size(11.5).color(pal().text_dim));
-        }
+        ui.horizontal_wrapped(|ui| {
+            for img in images {
+                picture(ui, img, SHOWN_SIDE.min(ui.available_width())).on_hover_text(&img.name);
+            }
+        });
     });
+}
+
+/// `img` scaled to fit in a `side` × `side` box.
+fn picture(ui: &mut Ui, img: &AiImage, side: f32) -> egui::Response {
+    // The address of the shared bytes names the picture: it stays unique while egui's
+    // loader keeps the bytes, which it does for the rest of the session.
+    let ext = img.media_type.rsplit('/').next().unwrap_or("png");
+    let uri = format!("bytes://dbz-ai/{:p}.{}", img.data.as_ptr(), ext);
+    let source = egui::Image::from_bytes(uri, egui::load::Bytes::Shared(img.data.clone()));
+    ui.add(source.max_size(egui::vec2(side, side)).corner_radius(3.0))
 }
 
 /// A SQL block of an answer, with Open in editor and Copy.
@@ -146,7 +206,8 @@ fn busy_row(ui: &mut Ui, busy: &AiBusy, acts: &mut Vec<Act>) {
 fn attachments(ui: &mut Ui, images: &[AiImage], acts: &mut Vec<Act>) {
     ui.horizontal_wrapped(|ui| {
         for (i, img) in images.iter().enumerate() {
-            ui.label(RichText::new(format!("{} ({})", img.name, fmt_bytes(img.data.len() as u64))).size(11.5).color(pal().text_dim));
+            let tip = format!("{} ({})", img.name, fmt_bytes(img.data.len() as u64));
+            picture(ui, img, THUMB_SIDE).on_hover_text(tip);
             if ui.small_button("×").on_hover_text("Remove").clicked() {
                 acts.push(Act::AiRemoveAttachment(i));
             }
@@ -169,7 +230,9 @@ fn input(ui: &mut Ui, chat: &mut AiChat, can_start: bool, acts: &mut Vec<Act>) {
     let focused = ui.memory(|m| m.has_focus(id));
     // Taken before the text box sees it, so Enter sends instead of adding a line.
     let enter = enabled && focused && ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-    if enabled && focused {
+    // A picture pasted while the message box, or no text box at all, has the keyboard.
+    let nothing_focused = ui.memory(|m| m.focused().is_none());
+    if enabled && (focused || nothing_focused) {
         let pasted = ui.input(|i| i.events.iter().find_map(|e| if let egui::Event::PasteImage(img) = e { Some(img.clone()) } else { None }));
         acts.extend(pasted.map(Act::AiAttachPixels));
     }

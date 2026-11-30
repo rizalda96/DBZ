@@ -15,8 +15,10 @@ static DIALECT: PgDialect = PgDialect;
 
 const MAINTENANCE_DB: &str = "postgres";
 const DATABASES_SQL: &str = "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname";
-const TABLES_SQL: &str = "SELECT c.relname, n.nspname, c.relkind, c.reltuples::bigint, pg_total_relation_size(c.oid), obj_description(c.oid, 'pg_class'), pg_get_userbyid(c.relowner) \
-    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
+/// Rows: `reltuples` is only set by VACUUM/ANALYZE (-1 or 0 before that), so a fresh table
+/// showed 0; `n_live_tup` follows inserts and deletes as they commit. The larger is the estimate.
+const TABLES_SQL: &str = "SELECT c.relname, n.nspname, c.relkind, GREATEST(c.reltuples::bigint, s.n_live_tup, 0), pg_total_relation_size(c.oid), obj_description(c.oid, 'pg_class'), pg_get_userbyid(c.relowner) \
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_stat_all_tables s ON s.relid = c.oid \
     WHERE c.relkind IN ('r','v','m','p') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' \
     ORDER BY n.nspname <> 'public', n.nspname, c.relname";
 const ROUTINES_SQL: &str = "SELECT p.proname, CASE p.prokind WHEN 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END, pg_get_function_result(p.oid), n.nspname \
