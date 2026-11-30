@@ -197,8 +197,8 @@ struct Found {
     prefix: String,
     items: Vec<(usize, Completion)>,
     missing: Vec<String>,
-    /// The typed word already is a whole name or keyword: nothing to suggest, so
-    /// Enter still breaks the line.
+    /// The typed word already is a whole name or keyword: only longer names starting
+    /// with it are still offered, so Enter after `users` still breaks the line.
     exact: bool,
 }
 
@@ -236,7 +236,12 @@ impl Found {
     fn finish(mut self, place: Place) -> Suggestions {
         self.items.sort_by(|(sa, a), (sb, b)| (sa, place.rank(a.kind), a.label.to_lowercase()).cmp(&(sb, place.rank(b.kind), b.label.to_lowercase())));
         self.items.dedup_by(|(_, a), (_, b)| a.kind == b.kind && a.label == b.label);
-        let items = if self.exact { Vec::new() } else { self.items.into_iter().take(MAX_ITEMS).map(|(_, c)| c).collect() };
+        if self.exact {
+            // Only longer names that start with it (add → add_numbers) stay; "contains"
+            // matches would turn Enter after a finished word into an insert.
+            self.items.retain(|(score, _)| *score == 0);
+        }
+        let items = self.items.into_iter().take(MAX_ITEMS).map(|(_, c)| c).collect();
         Suggestions { items, missing: self.missing }
     }
 }
