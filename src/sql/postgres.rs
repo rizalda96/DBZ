@@ -149,6 +149,14 @@ impl Dialect for PgDialect {
         Some("RESET search_path")
     }
 
+    fn as_text(&self, expr: &str) -> String {
+        format!("CAST({} AS text)", expr)
+    }
+
+    fn ilike(&self, text: &str, pattern: &str) -> String {
+        format!("{} ILIKE {}", text, pattern)
+    }
+
     fn single_row_limit(&self) -> &'static str {
         ""
     }

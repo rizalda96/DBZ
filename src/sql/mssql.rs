@@ -100,6 +100,19 @@ impl Dialect for MssqlDialect {
         CapRows::Session { on: format!("SET ROWCOUNT {}", max), off: "SET ROWCOUNT 0" }
     }
 
+    fn as_text(&self, expr: &str) -> String {
+        format!("CAST({} AS NVARCHAR(MAX))", expr)
+    }
+
+    /// LIKE follows the column's collation; these pick the case rule explicitly.
+    fn like(&self, text: &str, pattern: &str) -> String {
+        format!("{} COLLATE Latin1_General_CS_AS LIKE {}", text, pattern)
+    }
+
+    fn ilike(&self, text: &str, pattern: &str) -> String {
+        format!("{} COLLATE Latin1_General_CI_AS LIKE {}", text, pattern)
+    }
+
     /// T-SQL has no LIMIT on UPDATE/DELETE; like PostgreSQL, a keyless edit touches
     /// every identical row.
     fn single_row_limit(&self) -> &'static str {

@@ -108,6 +108,15 @@ impl Dialect for MySqlDialect {
         Some(format!("SET SESSION max_execution_time = {}", u64::from(secs) * 1000))
     }
 
+    fn as_text(&self, expr: &str) -> String {
+        format!("CAST({} AS CHAR)", expr)
+    }
+
+    /// LIKE follows the column's collation, usually case-insensitive; bytes are not.
+    fn like(&self, text: &str, pattern: &str) -> String {
+        format!("CAST({} AS BINARY) LIKE {}", text, pattern)
+    }
+
     fn single_row_limit(&self) -> &'static str {
         " LIMIT 1"
     }

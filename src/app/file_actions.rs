@@ -3,13 +3,23 @@
 use super::persistence::Store;
 use super::{Confirm, Dbz, Dialog, ObjRef};
 use crate::shared::{default_dir, now_string, sanitize};
-use crate::transfer::{ArchivePart, ExportFormat, ExportOptions, ImportOptions};
+use crate::transfer::{ArchivePart, ExportFormat, ExportOptions, ExportSource, ImportOptions};
 use crate::worker::Req;
 
 impl Dbz {
-    pub(super) fn export_dialog(&mut self, obj: ObjRef) {
+    /// Export of a table: the rows the data tab on screen shows when it is that table and
+    /// is filtered or sorted, else every row.
+    pub(super) fn export_table(&mut self, obj: ObjRef) {
+        let on_screen = self.ws.active_data().filter(|t| t.cid == obj.cid && t.db == obj.db && t.table == obj.name);
+        let source = on_screen.and_then(|t| t.export_source()).unwrap_or(ExportSource::Table);
+        self.export_dialog(obj, source);
+    }
+
+    /// The Export wizard for the rows `source` names; `obj.name` is the table (or, for a
+    /// query result, the name its INSERT statements use).
+    pub(super) fn export_dialog(&mut self, obj: ObjRef, source: ExportSource) {
         let path = default_dir().join(format!("{}.csv", sanitize(&obj.name))).to_string_lossy().to_string();
-        let opts = ExportOptions { table: obj.name, format: ExportFormat::Csv, path, header: true };
+        let opts = ExportOptions { table: obj.name, source, format: ExportFormat::Csv, path, header: true };
         self.dialogs.dialog = Some(Dialog::Export { cid: obj.cid, db: obj.db, opts });
     }
 

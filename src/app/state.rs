@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
-use super::actions::Act;
+use super::actions::{Act, ObjRef};
 use super::tabs::Tab;
 use crate::db::DbError;
 use crate::domain::{ConnConfig, DbKind, ResultSet, RoutineInfo, TableInfo};
 use crate::sql::{dialect_for, Dialect};
 use crate::ui::icons::Icon;
+use crate::ui::views::DataTab;
 use crate::worker::Req;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -97,6 +98,10 @@ pub struct DbState {
     pub open_folders: HashSet<FolderKey>,
     pub queries: Vec<SavedFile>,
     pub backups: Vec<SavedFile>,
+    /// Column names by table, loaded when the SQL editor suggests columns.
+    pub columns: HashMap<String, Vec<String>>,
+    /// Tables whose columns were asked for and have not come back yet.
+    pub columns_pending: HashSet<String>,
 }
 
 impl DbState {
@@ -223,6 +228,25 @@ impl Workspace {
 
     pub fn tab_mut(&mut self, id: u64) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|t| t.id() == id)
+    }
+
+    /// The data tab on screen, when the active tab is one.
+    pub fn active_data(&self) -> Option<&DataTab> {
+        match self.tabs.get(self.active.checked_sub(1)?)? {
+            Tab::Data(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// The table Export works on: the one the data tab on screen shows, else the
+    /// table selected in the Objects tab.
+    pub fn export_target(&self) -> Option<ObjRef> {
+        if let Some(t) = self.active_data() {
+            return Some(ObjRef::new(t.cid, &t.db, &t.table));
+        }
+        let (cid, db) = self.sel.conn_db()?;
+        let name = self.sel.obj.clone().filter(|_| self.mode == ObjMode::Tables)?;
+        Some(ObjRef { cid, db, name })
     }
 
     /// True when the Objects tab shows `mode`.

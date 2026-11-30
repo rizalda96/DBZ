@@ -6,8 +6,11 @@ use super::ai_reads::ai_read;
 use super::protocol::{PageQuery, Purpose, Req, Resp, TablePage};
 use crate::db::{DbError, Driver};
 use crate::domain::{first_cell, ConnConfig, ResultSet};
-use crate::sql::Explain;
+use crate::sql::{column_values, filtered_select, Explain};
 use crate::transfer;
+
+/// How many values the filter's value dialog offers.
+const SUGGESTED_VALUES: usize = 200;
 
 pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
     match req {
@@ -55,6 +58,11 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
         }
         Req::Query { tab, db, schema, sql, explain } => run_script(d, tab, (&db, &schema), (&sql, explain)),
         Req::TableData { tab, db, page } => table_page(d, tab, &db, &page),
+        Req::ColumnValues { tab, db, table, column } => {
+            let sql = column_values(d.dialect(), &table, &column, SUGGESTED_VALUES);
+            let result = d.first_set(&db, &sql).map(|rs| rs.rows.into_iter().filter_map(|r| r.into_iter().next().flatten()).collect());
+            Resp::ColumnValues { tab, column, result }
+        }
         Req::Exec { tab, db, stmts, purpose } => {
             let result = exec(d, &db, &stmts, &purpose);
             Resp::Exec { tab, db, result, purpose }
@@ -143,15 +151,11 @@ fn label_sets(mut sets: Vec<ResultSet>, stmt: &str) -> Vec<ResultSet> {
 fn table_page(d: &mut dyn Driver, tab: u64, db: &str, page: &PageQuery) -> Resp {
     let start = Instant::now();
     let dialect = d.dialect();
-    let qt = dialect.quote_ident(&page.table);
+    let mut sql = filtered_select(dialect, &page.table, &page.filter, page.order.as_ref());
+    sql.push_str(&dialect.page_clause(page.order.is_some(), page.limit, page.offset));
     let filter = page.filter.trim();
     let where_ = if filter.is_empty() { String::new() } else { format!(" WHERE {}", filter) };
-    let mut sql = format!("SELECT * FROM {}{}", qt, where_);
-    if let Some((col, desc)) = &page.order {
-        sql.push_str(&format!(" ORDER BY {} {}", dialect.quote_ident(col), if *desc { "DESC" } else { "ASC" }));
-    }
-    sql.push_str(&dialect.page_clause(page.order.is_some(), page.limit, page.offset));
-    let count_sql = format!("SELECT COUNT(*) FROM {}{}", qt, where_);
+    let count_sql = format!("SELECT COUNT(*) FROM {}{}", dialect.quote_ident(&page.table), where_);
     let result = fetch_page(d, db, &page.table, &sql, &count_sql);
     Resp::TableData { tab, result, sql, elapsed: start.elapsed() }
 }

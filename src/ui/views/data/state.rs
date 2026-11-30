@@ -3,7 +3,8 @@
 
 use std::time::Duration;
 
-use crate::domain::{Cell, DbKind, FieldDef, Row};
+use super::filter_state::ValueEdit;
+use crate::domain::{Cell, DbKind, FieldDef, Filter, Row};
 use crate::sql::{dialect_for, eq_condition, insert_row, Dialect};
 use crate::worker::{PageQuery, Req};
 
@@ -47,8 +48,11 @@ pub struct DataTab {
     pub rows: Vec<RowState>,
     pub sel: Option<(usize, usize)>,
     pub editing: Option<CellEdit>,
-    pub filter: String,
+    /// The visual filter as the user builds it; `filter_applied` is its WHERE after Apply.
+    pub filter: Filter,
     pub filter_applied: String,
+    /// The open value dialog of a filter condition.
+    pub value_edit: Option<ValueEdit>,
     pub show_filter: bool,
     pub order: Option<(String, bool)>,
     pub limit: usize,
@@ -76,8 +80,9 @@ impl DataTab {
             rows: vec![],
             sel: None,
             editing: None,
-            filter: String::new(),
+            filter: Filter::default(),
             filter_applied: String::new(),
+            value_edit: None,
             show_filter: false,
             order: None,
             limit: PAGE_SIZE,
@@ -92,7 +97,7 @@ impl DataTab {
         }
     }
 
-    fn dialect(&self) -> &'static dyn Dialect {
+    pub(super) fn dialect(&self) -> &'static dyn Dialect {
         dialect_for(self.kind)
     }
 
@@ -149,14 +154,6 @@ impl DataTab {
     /// The row as an INSERT statement, for "Copy as INSERT Statement".
     pub fn insert_sql(&self, r: usize) -> String {
         format!("{};", insert_row(self.dialect(), &self.table, &self.columns, &self.rows[r].cur))
-    }
-
-    /// Filters the grid to rows where column `c` equals row `r`'s value.
-    pub fn filter_by(&mut self, r: usize, c: usize) {
-        self.filter = eq_condition(self.dialect(), &self.columns[c], &self.rows[r].cur[c]);
-        self.filter_applied = self.filter.clone();
-        self.show_filter = true;
-        self.offset = 0;
     }
 
     pub fn add_row(&mut self) {

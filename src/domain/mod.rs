@@ -3,6 +3,7 @@
 
 mod ai;
 mod connection;
+mod filter;
 mod index_choices;
 mod matview;
 mod result;
@@ -12,6 +13,7 @@ mod table_parts;
 
 pub use ai::{AiBackendKind, AiConfig, AiImage, AiTool, ChatMsg, DbRead, Role, Segment};
 pub use connection::{ArchiveTools, ConnConfig, DbKind};
+pub use filter::{Arity, Condition, Filter, FilterEntry, FilterNode, FilterOp, Joiner};
 pub use sql_auth::{Need, SqlAuth};
 pub use matview::MatViewDef;
 pub use index_choices::{Collation, IndexChoices, OpClass, SchemaName};

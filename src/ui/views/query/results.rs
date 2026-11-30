@@ -3,17 +3,22 @@
 use eframe::egui::{self, RichText, Stroke, Ui};
 
 use super::QueryTab;
+use crate::app::{Act, ObjRef};
+use crate::transfer::ExportSource;
 use crate::ui::theme::pal;
 use crate::ui::widgets::result_grid;
 
-pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab) {
+/// The name INSERT statements use when a query result is exported as SQL.
+const RESULT_TABLE: &str = "query_result";
+
+pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
     egui::Panel::bottom(("qres", t.id))
         .resizable(true)
         .default_size(280.0)
         .min_size(80.0)
         .frame(egui::Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)))
         .show(ui, |ui| {
-            tabs_bar(ui, t);
+            tabs_bar(ui, t, acts);
             if t.view == 0 {
                 message(ui, t);
             } else if let Some(rs) = t.results.get(t.view - 1) {
@@ -25,14 +30,17 @@ pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab) {
         });
 }
 
-fn tabs_bar(ui: &mut Ui, t: &mut QueryTab) {
+fn tabs_bar(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
     egui::Frame::new().fill(pal().header_bg).inner_margin(egui::Margin::symmetric(4, 2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             if ui.selectable_label(t.view == 0, "Message").clicked() {
                 t.view = 0;
             }
             result_tabs(ui, t);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| timing(ui, t));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                export_button(ui, t, acts);
+                timing(ui, t);
+            });
         });
     });
 }
@@ -44,6 +52,14 @@ fn result_tabs(ui: &mut Ui, t: &mut QueryTab) {
             t.view = i + 1;
             t.sel_cell = None;
         }
+    }
+}
+
+/// Exports the result set on screen, in the order it is shown.
+fn export_button(ui: &mut Ui, t: &QueryTab, acts: &mut Vec<Act>) {
+    let Some(rs) = t.view.checked_sub(1).and_then(|i| t.results.get(i)) else { return };
+    if ui.small_button("Export…").on_hover_text("Export this result to a file").clicked() {
+        acts.push(Act::ExportFrom(ObjRef::new(t.cid, &t.db, RESULT_TABLE), ExportSource::Rows(rs.clone())));
     }
 }
 

@@ -4,6 +4,15 @@ use super::{Confirm, Dbz, Dialog, FolderRef, ObjMode, ObjRef, Sel};
 use crate::worker::Req;
 
 impl Dbz {
+    /// Asks for the columns of the tables not loaded or asked for yet.
+    pub(super) fn want_columns(&mut self, cid: u64, db: String, tables: Vec<String>) {
+        let Some(d) = self.ws.db_mut(cid, &db) else { return };
+        let new: Vec<String> = tables.into_iter().filter(|t| !d.columns.contains_key(t) && d.columns_pending.insert(t.clone())).collect();
+        for table in new {
+            self.send(cid, Req::Columns { db: db.clone(), table });
+        }
+    }
+
     pub(super) fn toggle_db(&mut self, cid: u64, db: String) {
         match self.ws.db_mut(cid, &db) {
             Some(d) if d.expanded => d.expanded = false,

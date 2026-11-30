@@ -39,6 +39,9 @@ Sebelum menulis fungsi, widget, atau helper baru:
 |---|---|
 | `dialect_for(kind)` → `&dyn Dialect` | `quote_ident`, `literal`, `str_literal`, `create_table`, `alter_table`, `rename_table`, `create_database`, `templates()`, … |
 | `insert_row(d, table, cols, row)`, `eq_condition(d, col, value)` | INSERT dan `col = v` / `col IS NULL` |
+| `complete(text, &Typed, &Catalog)`, `typed_at`, `insert_completion`, `Completion`/`ItemKind` | saran saat mengetik SQL (snippet, keyword, tabel, view, function, kolom); kolom dimuat lewat `Act::WantColumns` ke cache `DbState::columns` |
+| `filter_sql(d, &Filter)`, `Dialect::{as_text, like, ilike}`, `column_values(d, table, col, limit)` | filter visual tab data → WHERE (kondisi + and/or + grup kurung); nilai saran kolom (`Req::ColumnValues`) |
+| `filtered_select(d, table, filter, order)` | `SELECT * … WHERE … ORDER BY …` grid data (sebelum paging) dan export terfilter |
 | `split_view(d, ddl)`, `view_statement(head, query)`, `Dialect::redefine_view` | definisi view → (header `CREATE OR REPLACE`/`ALTER … AS`, query) untuk tab Design View, dan sebaliknya saat Run |
 | `Dialect::split_script(sql)`, `beautify(sql)`, `is_keyword(word)` | skrip SQL: potongan yang dikirim satu per satu (`;` di MySQL/PostgreSQL, baris `GO` di SQL Server) |
 | `Dialect::{page_clause, version_query, sample_query, explain, batch_separator, identity_insert, has_matviews}` | paging grid, versi server, "New Query on This Table", Explain (`Explain::Prefix`/`Session`), `GO` + `SET IDENTITY_INSERT` di dump, folder Materialized Views |
@@ -53,13 +56,14 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `Driver::first_set`, `Driver::rows` | `db/driver.rs` | hasil pertama sebuah query |
 | `first_cell(sets)` | `domain/result.rs` | nilai skalar (`SELECT COUNT(*)`) |
 | `FieldDef::type_text`, `split_type`, `loaded` | `domain/schema.rs` | tipe kolom ↔ teks |
+| `Filter::{single, insert, insert_after, remove, entry_mut, condition_mut}`, `Condition::{set_op, is_complete}`, `FilterOp::{ALL, label, arity}` | `domain/filter.rs` | model filter visual (path = indeks bertingkat ke grup) |
 | `TableParts::loaded`, trait `Part` | `domain/table_parts.rs` | index/FK/unique/check/trigger/opsi tabel + nama asal untuk diff |
 | `Driver::table_parts` | `db/driver.rs` | baca index/FK/unique/check/trigger/opsi dari server |
 | `Driver::routine_ddl`, `Dialect::routine_call`, `RoutineInfo::{is_procedure, bare_name}` | `db/driver.rs`, `sql/dialect.rs`, `domain/schema.rs` | definisi function/procedure (Design Function) dan statement pemanggilnya (Execute Function) |
 | `Driver::index_choices`, `IndexChoices::{collations_in, opclasses_for}` | `db/driver.rs`, `domain/index_choices.rs` | daftar schema, collation, operator class untuk dropdown index |
 | `ConnConfig::blank`, `timeout`, `for_storage` | `domain/connection.rs` | konfigurasi koneksi |
 | `SqlAuth::{ALL, label, fields}`, `Need` | `domain/sql_auth.rs` | metode autentikasi SQL Server + field login yang dipakai tiap metode |
-| `parse_csv`, `ExportFormat::exporter()` | `transfer/` | import/export |
+| `parse_csv`, `ExportFormat::exporter()`, `ExportSource::{Table, Filtered, Rows}` | `transfer/` | import/export; export seluruh tabel, sesuai filter/sort tab data, atau hasil query (`Act::ExportFrom`) |
 | `import_connections(source, path)`, `ConnSource::importer()` | `transfer/conn_import/` | ambil koneksi + password dari Navicat (`.ncx`/registry), HeidiSQL (settings/registry), DBeaver (`data-sources.json`) |
 | `ConnConfig::same_login` | `domain/connection.rs` | koneksi ke server + user yang sama (lewati duplikat saat import) |
 | `dump_archive`, `restore_archive`, `DbKind::archive_tools()` | `transfer/archive.rs`, `domain/connection.rs` | dump/restore format server sendiri (PostgreSQL `.dump`) lewat `pg_dump`/`pg_restore` |
@@ -73,7 +77,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 ### Model app — `crate::app`
 | Item | Kegunaan |
 |---|---|
-| `Workspace::{conn, conn_mut, db_mut, kind_of, dialect_of, query_target, tab_mut, showing, refresh_acts}` | akses state |
+| `Workspace::{conn, conn_mut, db_mut, kind_of, dialect_of, query_target, tab_mut, showing, refresh_acts, active_data, export_target}` | akses state; `export_target` = tabel di tab data yang tampil, atau tabel terpilih |
 | `Sel::{conn, db, in_schema, conn_db}`, `ObjRef::new`, `FolderRef` | selection dan referensi objek/folder |
 | `Sel::{click, pick_all, pick_span, unpick, keep_listed, holds, picked_names}` + `Pick` (`app/multi_select.rs`) | pilih banyak objek di tab Objects: Shift+klik, Ctrl+klik, Ctrl+A; `Sel.obj` tetap jangkar |
 | `Dbz::{send, confirm, alert, save_config, scan_files}` | kirim `Req`, dialog konfirmasi, simpan |

@@ -56,6 +56,11 @@ impl Dbz {
             Resp::RoutineSource { db, name, result } => self.routine_source(cid, db, name, result),
             Resp::Query { tab, results, error, elapsed } => self.query_done(cid, tab, (results, error), elapsed),
             Resp::TableData { tab, result, sql, elapsed } => self.table_data(tab, result, sql, elapsed),
+            Resp::ColumnValues { tab, column, result } => {
+                if let Some(Tab::Data(d)) = self.ws.tab_mut(tab) {
+                    d.suggestions_arrived(&column, result.map_err(|e| e.to_string()));
+                }
+            }
             Resp::Exec { tab, db, result, purpose } => self.exec_done(cid, (tab, db), result, purpose),
             Resp::Task(r) => self.task_done(cid, r),
             // Only the AI's own connection answers these, and `ai_poll` reads that one.
@@ -131,6 +136,8 @@ impl Dbz {
         match r {
             Ok(t) => {
                 d.tables = t;
+                // Tables may have changed; their columns load again when needed.
+                d.columns.clear();
                 d.loaded = true;
                 d.error = None;
             }
@@ -167,6 +174,12 @@ impl Dbz {
 
     /// Fills designer tabs that were waiting for these columns.
     fn columns(&mut self, cid: u64, (db, table): (&str, &str), result: Result<Vec<FieldDef>, DbError>) {
+        // For the SQL editor's suggestions; a failed load leaves no columns to offer.
+        if let Some(d) = self.ws.db_mut(cid, db).filter(|d| d.columns_pending.contains(table)) {
+            d.columns_pending.remove(table);
+            let names: Vec<String> = result.as_ref().map(|f| f.iter().map(|c| c.name.clone()).collect()).unwrap_or_default();
+            d.columns.insert(table.to_string(), names);
+        }
         let waiting = self.ws.tabs.iter_mut().filter_map(|t| match t {
             Tab::Design(d) if d.cid == cid && d.db == db && d.table.as_deref() == Some(table) && d.loading => Some(d),
             _ => None,

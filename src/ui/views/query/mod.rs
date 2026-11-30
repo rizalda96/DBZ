@@ -1,15 +1,18 @@
 //! The SQL query editor tab.
 
+mod complete_view;
 mod editor;
 mod results;
 mod state;
 mod toolbar;
 
 pub use state::QueryTab;
+use state::CompletePopup;
 
 use eframe::egui::{self, Ui};
 
 use crate::app::{Act, ConnState};
+use crate::sql::{dialect_for, Catalog};
 use crate::worker::Req;
 
 pub fn query_view(ui: &mut Ui, t: &mut QueryTab, conns: &[ConnState], acts: &mut Vec<Act>) {
@@ -23,14 +26,23 @@ pub fn query_view(ui: &mut Ui, t: &mut QueryTab, conns: &[ConnState], acts: &mut
     if (run_key || wanted.run || explain) && !t.running {
         start_run(t, explain, acts);
     }
-    editor_with_results(ui, t);
+    let conn = conns.iter().find(|c| c.cfg.id == t.cid);
+    let db = conn.and_then(|c| c.db(&t.db));
+    let cat = Catalog {
+        tables: db.map(|d| d.tables.as_slice()).unwrap_or_default(),
+        routines: db.map(|d| d.routines.as_slice()).unwrap_or_default(),
+        columns: db.map(|d| &d.columns),
+        templates: conn.map(|c| dialect_for(c.cfg.kind).templates()),
+    };
+    editor_with_results(ui, t, &cat, acts);
 }
 
 /// The SQL editor with the result panel under it; also the materialized view
 /// designer's Definition page.
-pub fn editor_with_results(ui: &mut Ui, t: &mut QueryTab) {
-    results::panel(ui, t);
-    editor::panel(ui, t);
+/// `cat` feeds the editor's suggestions; an empty one still offers keywords and snippets.
+pub fn editor_with_results(ui: &mut Ui, t: &mut QueryTab, cat: &Catalog, acts: &mut Vec<Act>) {
+    results::panel(ui, t, acts);
+    editor::panel(ui, t, cat, acts);
 }
 
 /// Runs the editor's SQL (or its selection), as EXPLAIN when asked; results land in

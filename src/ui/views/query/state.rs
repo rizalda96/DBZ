@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::domain::{sort_rows, ResultSet};
+use crate::sql::Completion;
 
 const HINT: &str = "Write SQL above and press Run (Ctrl+R). Select part of the text to run just that part.";
 
@@ -28,6 +29,40 @@ pub struct QueryTab {
     pub dirty: bool,
     /// Editor selection as char indices.
     pub selection: Option<(usize, usize)>,
+    /// The open suggestion list of the editor.
+    pub complete: Option<CompletePopup>,
+}
+
+/// The editor's suggestion list.
+pub struct CompletePopup {
+    pub items: Vec<Completion>,
+    pub selected: usize,
+    /// Chars the chosen item replaces: the typed word.
+    pub start: usize,
+    pub end: usize,
+    /// Opened with Ctrl+Space: stays open with nothing typed.
+    pub forced: bool,
+}
+
+impl CompletePopup {
+    pub fn new(items: Vec<Completion>, selected: usize, (start, end): (usize, usize), forced: bool) -> Self {
+        let selected = selected.min(items.len().saturating_sub(1));
+        CompletePopup { items, selected, start, end, forced }
+    }
+
+    /// Down / Up, wrapping around.
+    pub fn step(&mut self, down: bool, up: bool) {
+        let n = self.items.len();
+        if n == 0 {
+            return;
+        }
+        if down {
+            self.selected = (self.selected + 1) % n;
+        }
+        if up {
+            self.selected = (self.selected + n - 1) % n;
+        }
+    }
 }
 
 impl QueryTab {
@@ -49,6 +84,7 @@ impl QueryTab {
             sort: None,
             dirty: false,
             selection: None,
+            complete: None,
         }
     }
 
@@ -106,8 +142,20 @@ impl QueryTab {
 
 #[cfg(test)]
 mod tests {
-    use super::QueryTab;
+    use super::{CompletePopup, QueryTab};
     use crate::domain::ResultSet;
+    use crate::sql::{Completion, ItemKind};
+
+    #[test]
+    fn the_suggestion_choice_wraps_around() {
+        let item = |l: &str| Completion { label: l.into(), insert: l.into(), kind: ItemKind::Table, detail: String::new() };
+        let mut p = CompletePopup::new(vec![item("a"), item("b")], 9, (0, 1), false);
+        assert_eq!(p.selected, 1);
+        p.step(true, false);
+        assert_eq!(p.selected, 0);
+        p.step(false, true);
+        assert_eq!(p.selected, 1);
+    }
 
     #[test]
     fn sort_toggles_and_follows_the_result_tab() {

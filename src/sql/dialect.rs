@@ -70,6 +70,19 @@ pub trait Dialect: Sync {
         None
     }
 
+    /// `expr` as text, so LIKE and `= ''` work on a column of any type (filter).
+    fn as_text(&self, expr: &str) -> String;
+
+    /// Case-sensitive `text LIKE pattern` (filter); the caller adds ESCAPE.
+    fn like(&self, text: &str, pattern: &str) -> String {
+        format!("{} LIKE {}", text, pattern)
+    }
+
+    /// Case-insensitive `text LIKE pattern` (filter); the caller adds ESCAPE.
+    fn ilike(&self, text: &str, pattern: &str) -> String {
+        format!("LOWER({}) LIKE LOWER({})", text, pattern)
+    }
+
     /// Appended to UPDATE/DELETE on tables without a key, so one edit touches one row.
     fn single_row_limit(&self) -> &'static str;
     fn insert_defaults(&self, table: &str) -> String;

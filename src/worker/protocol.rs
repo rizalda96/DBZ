@@ -37,6 +37,8 @@ pub enum Req {
     /// `explain` asks for the plans of the statements instead of running them.
     Query { tab: u64, db: String, schema: String, sql: String, explain: bool },
     TableData { tab: u64, db: String, page: PageQuery },
+    /// Different values of one column, for the filter's value dialog.
+    ColumnValues { tab: u64, db: String, table: String, column: String },
     Exec { tab: u64, db: String, stmts: Vec<String>, purpose: Purpose },
     Export { db: String, opts: ExportOptions },
     Import { db: String, opts: ImportOptions },
@@ -56,7 +58,7 @@ impl Req {
     pub fn task_label(&self) -> Option<String> {
         let file = |p: &str| std::path::Path::new(p).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| p.to_string());
         Some(match self {
-            Req::Export { opts, .. } => format!("Exporting {} to {}…", opts.table, file(&opts.path)),
+            Req::Export { opts, .. } => format!("Exporting {} to {}…", opts.subject(), file(&opts.path)),
             Req::Import { db, opts } => format!("Importing {} into {}…", file(&opts.path), db),
             Req::Dump { db, path, .. } | Req::DumpArchive { db, path, .. } => format!("Dumping {} to {}…", db, file(path)),
             Req::RunFile { db, path, .. } => format!("Running {} on {}…", file(path), db),
@@ -97,6 +99,7 @@ pub enum Resp {
     RoutineSource { db: String, name: String, result: Result<String, DbError> },
     Query { tab: u64, results: Vec<ResultSet>, error: Option<(String, DbError)>, elapsed: Duration },
     TableData { tab: u64, result: Result<TablePage, DbError>, sql: String, elapsed: Duration },
+    ColumnValues { tab: u64, column: String, result: Result<Vec<String>, DbError> },
     Exec { tab: u64, db: String, result: Result<u64, DbError>, purpose: Purpose },
     Task(Result<String, DbError>),
     Users(Result<ResultSet, DbError>),

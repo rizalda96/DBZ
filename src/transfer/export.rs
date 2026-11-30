@@ -3,10 +3,11 @@
 use super::csv::DelimitedExporter;
 use super::html::HtmlExporter;
 use super::json::JsonExporter;
+use super::xlsx::XlsxExporter;
 use super::write_file;
 use crate::db::{DbError, Driver};
 use crate::domain::ResultSet;
-use crate::sql::{insert_row, Dialect};
+use crate::sql::{filtered_select, insert_row, Dialect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExportFormat {
@@ -15,27 +16,42 @@ pub enum ExportFormat {
     Json,
     Sql,
     Html,
+    Xlsx,
+}
+
+/// Which rows go to the file.
+#[derive(Clone, Debug)]
+pub enum ExportSource {
+    /// Every row of the table.
+    Table,
+    /// The rows a data tab shows with its filter and sort, from every page.
+    Filtered { filter: String, order: Option<(String, bool)> },
+    /// Rows already fetched (a query's result), written as they are.
+    Rows(ResultSet),
 }
 
 /// What to export and where. Shared by the dialog and the worker request.
 #[derive(Clone, Debug)]
 pub struct ExportOptions {
+    /// The table read from; for [`ExportSource::Rows`] only the name INSERT statements use.
     pub table: String,
+    pub source: ExportSource,
     pub format: ExportFormat,
     pub path: String,
     pub header: bool,
 }
 
-/// Turns a result set into the text of one file format.
+/// Turns a result set into the bytes of one file format (text, or a workbook).
 pub trait Exporter {
-    fn render(&self, table: &str, rs: &ResultSet, header: bool, dialect: &dyn Dialect) -> String;
+    fn render(&self, table: &str, rs: &ResultSet, header: bool, dialect: &dyn Dialect) -> Result<Vec<u8>, DbError>;
 }
 
 struct SqlExporter;
 
 impl Exporter for SqlExporter {
-    fn render(&self, table: &str, rs: &ResultSet, _header: bool, dialect: &dyn Dialect) -> String {
-        rs.rows.iter().map(|r| format!("{};\n", insert_row(dialect, table, &rs.columns, r))).collect()
+    fn render(&self, table: &str, rs: &ResultSet, _header: bool, dialect: &dyn Dialect) -> Result<Vec<u8>, DbError> {
+        let text: String = rs.rows.iter().map(|r| format!("{};\n", insert_row(dialect, table, &rs.columns, r))).collect();
+        Ok(text.into_bytes())
     }
 }
 
@@ -43,7 +59,7 @@ static CSV: DelimitedExporter = DelimitedExporter::CSV;
 static TSV: DelimitedExporter = DelimitedExporter::TSV;
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 5] = [ExportFormat::Csv, ExportFormat::Tsv, ExportFormat::Json, ExportFormat::Sql, ExportFormat::Html];
+    pub const ALL: [ExportFormat; 6] = [ExportFormat::Csv, ExportFormat::Tsv, ExportFormat::Xlsx, ExportFormat::Json, ExportFormat::Sql, ExportFormat::Html];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -52,6 +68,7 @@ impl ExportFormat {
             ExportFormat::Json => "JSON file (*.json)",
             ExportFormat::Sql => "SQL script (*.sql)",
             ExportFormat::Html => "HTML table (*.html)",
+            ExportFormat::Xlsx => "Excel workbook (*.xlsx)",
         }
     }
 
@@ -62,6 +79,7 @@ impl ExportFormat {
             ExportFormat::Json => "json",
             ExportFormat::Sql => "sql",
             ExportFormat::Html => "html",
+            ExportFormat::Xlsx => "xlsx",
         }
     }
 
@@ -73,15 +91,38 @@ impl ExportFormat {
             ExportFormat::Json => &JsonExporter,
             ExportFormat::Sql => &SqlExporter,
             ExportFormat::Html => &HtmlExporter,
+            ExportFormat::Xlsx => &XlsxExporter,
         }
     }
 }
 
-/// Writes every row of a table to a file.
+impl ExportOptions {
+    /// What is exported, for messages: "orders", "orders (filtered)", "the query result".
+    pub fn subject(&self) -> String {
+        match &self.source {
+            ExportSource::Table => self.table.clone(),
+            ExportSource::Filtered { .. } => format!("{} (filtered)", self.table),
+            ExportSource::Rows(_) => "the query result".into(),
+        }
+    }
+}
+
+/// Writes the rows `opts.source` names to a file.
 pub fn export(driver: &mut dyn Driver, db: &str, opts: &ExportOptions) -> Result<String, DbError> {
     let dialect = driver.dialect();
-    let rs = driver.first_set(db, &format!("SELECT * FROM {}", dialect.quote_ident(&opts.table)))?;
-    let text = opts.format.exporter().render(&opts.table, &rs, opts.header, dialect);
-    write_file(&opts.path, text)?;
-    Ok(format!("Exported {} record(s) from {} to {}", rs.rows.len(), opts.table, opts.path))
+    let fetched;
+    let rs = match &opts.source {
+        ExportSource::Rows(rs) => rs,
+        ExportSource::Table => {
+            fetched = driver.first_set(db, &filtered_select(dialect, &opts.table, "", None))?;
+            &fetched
+        }
+        ExportSource::Filtered { filter, order } => {
+            fetched = driver.first_set(db, &filtered_select(dialect, &opts.table, filter, order.as_ref()))?;
+            &fetched
+        }
+    };
+    let bytes = opts.format.exporter().render(&opts.table, rs, opts.header, dialect)?;
+    write_file(&opts.path, bytes)?;
+    Ok(format!("Exported {} record(s) of {} to {}", rs.rows.len(), opts.subject(), opts.path))
 }

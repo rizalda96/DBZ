@@ -1,6 +1,6 @@
 //! SQL keywords, shared by the formatter and the editor's syntax colouring.
 
-const KEYWORDS: &[&str] = &[
+pub(super) const KEYWORDS: &[&str] = &[
     "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "NULL", "IS", "IN", "LIKE", "BETWEEN", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET", "INSERT", "INTO", "VALUES", "UPDATE", "SET", "DELETE", "CREATE", "TABLE", "VIEW", "INDEX", "DROP",
     "ALTER", "ADD", "COLUMN", "PRIMARY", "KEY", "FOREIGN", "REFERENCES", "DEFAULT", "AUTO_INCREMENT", "UNIQUE", "JOIN", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "ON", "AS", "DISTINCT", "UNION", "ALL", "CASE", "WHEN", "THEN",
     "ELSE", "END", "ASC", "DESC", "DATABASE", "SCHEMA", "USE", "SHOW", "TABLES", "DATABASES", "COLUMNS", "IF", "EXISTS", "TRUNCATE", "BEGIN", "COMMIT", "ROLLBACK", "TRANSACTION", "EXPLAIN", "WITH", "RETURNING", "COUNT", "SUM", "AVG",

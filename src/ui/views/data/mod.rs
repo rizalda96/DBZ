@@ -1,10 +1,13 @@
 //! The table data tab: a filterable, sortable, editable grid with paging.
 
 mod cell_menu;
+mod filter_state;
+mod filter_view;
 mod footer;
 mod grid;
 mod state;
 mod toolbar;
+mod value_dialog;
 
 pub use state::{DataTab, RowState};
 
@@ -19,6 +22,7 @@ pub fn data_view(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
     toolbar::show(ui, t, editable, acts);
     footer::show(ui, t, editable, save_key, acts);
     egui::CentralPanel::default().frame(egui::Frame::new().fill(pal().surface)).show(ui, |ui| body(ui, t, editable, acts));
+    value_dialog::show(ui.ctx(), t);
 }
 
 fn body(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<Act>) {

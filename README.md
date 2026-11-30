@@ -90,7 +90,7 @@ materialized view designer. Every change shows its SQL before it is saved.
 
 **📥 Import / export**
 
-Import CSV and TXT. Export CSV, TXT, JSON, SQL and HTML.
+Import CSV and TXT. Export CSV, TXT, Excel (XLSX), JSON, SQL and HTML.
 
 </td>
 <td valign="top">

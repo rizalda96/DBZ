@@ -3,12 +3,12 @@
 use eframe::egui::{self, Ui};
 
 use super::object_menus::archive_items;
-use crate::app::{Act, ObjMode, ObjRef, PaneState, Workspace};
+use crate::app::{Act, ObjMode, PaneState, Workspace};
 use crate::domain::DbKind;
 use crate::ui::theme::ThemePref;
 use crate::ui::widgets::{menu_config, menu_item, menu_style};
 
-const SHORTCUTS_HELP: &str = "Ctrl+Q — New query\nCtrl+R or F9 — Run query (or just the selected text)\nCtrl+S — Save (query, data changes, table design)\nCtrl+W — Close tab\nF5 — Refresh\nCtrl+Shift+A — AI Assistant\nCtrl+Shift+I — Information pane\nShift+click / Ctrl+click / Ctrl+A — Pick several objects in the list\nEnter or F2 — Edit the selected cell\nArrow keys — Move between cells\nCtrl+C — Copy the selected cell";
+const SHORTCUTS_HELP: &str = "Ctrl+Q — New query\nCtrl+R or F9 — Run query (or just the selected text)\nCtrl+S — Save (query, data changes, table design)\nCtrl+Space — SQL suggestions (they also open while typing; Enter or Tab inserts)\nCtrl+W — Close tab\nF5 — Refresh\nCtrl+Shift+A — AI Assistant\nCtrl+Shift+I — Information pane\nShift+click / Ctrl+click / Ctrl+A — Pick several objects in the list\nEnter or F2 — Edit the selected cell\nArrow keys — Move between cells\nCtrl+C — Copy the selected cell";
 const VIEW_MODES: [ObjMode; 6] = [ObjMode::Tables, ObjMode::Views, ObjMode::Functions, ObjMode::Users, ObjMode::Queries, ObjMode::Backups];
 
 pub fn menu_bar(ui: &mut Ui, ws: &Workspace, panes: &mut PaneState, theme: ThemePref, acts: &mut Vec<Act>) {
@@ -91,7 +91,7 @@ fn tools_menu(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
     let table = if ws.mode == ObjMode::Tables { ws.sel.obj.clone() } else { None };
     let with = |f: &dyn Fn(u64, String) -> Act| target.clone().map(|(c, d)| f(c, d));
     item_if(ui, acts, egui::Button::new("Import Wizard…"), with(&|c, d| Act::Import(c, d, table.clone())));
-    let export = target.clone().zip(table.clone()).map(|((cid, db), name)| Act::Export(ObjRef { cid, db, name }));
+    let export = ws.export_target().map(Act::Export);
     item_if(ui, acts, egui::Button::new("Export Wizard…"), export);
     ui.separator();
     item_if(ui, acts, egui::Button::new("Dump SQL File (Structure + Data)…"), with(&|c, d| Act::Dump(c, d, true)));

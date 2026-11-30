@@ -11,12 +11,13 @@ mod html;
 mod import;
 mod json;
 mod run_file;
+mod xlsx;
 
 pub use self::csv::parse_csv;
 pub use archive::{dump_archive, restore_archive, ArchivePart};
 pub use conn_import::{import_connections, ConnSource};
 pub use dump::dump;
-pub use export::{export, ExportFormat, ExportOptions, Exporter};
+pub use export::{export, ExportFormat, ExportOptions, ExportSource, Exporter};
 pub use import::{import, ImportOptions};
 pub use run_file::run_file;
 
@@ -26,6 +27,6 @@ fn read_file(path: &str) -> Result<String, DbError> {
     std::fs::read_to_string(path).map_err(|e| DbError::Io(format!("Could not read {}: {}", path, e)))
 }
 
-fn write_file(path: &str, text: String) -> Result<(), DbError> {
-    std::fs::write(path, text).map_err(|e| DbError::Io(format!("Could not write {}: {}", path, e)))
+fn write_file(path: &str, contents: impl AsRef<[u8]>) -> Result<(), DbError> {
+    std::fs::write(path, contents).map_err(|e| DbError::Io(format!("Could not write {}: {}", path, e)))
 }

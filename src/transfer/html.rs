@@ -1,6 +1,7 @@
 //! A plain HTML table.
 
 use super::Exporter;
+use crate::db::DbError;
 use crate::domain::ResultSet;
 use crate::sql::Dialect;
 
@@ -16,7 +17,7 @@ fn row(tag: &str, cells: impl Iterator<Item = String>) -> String {
 }
 
 impl Exporter for HtmlExporter {
-    fn render(&self, table: &str, rs: &ResultSet, header: bool, _dialect: &dyn Dialect) -> String {
+    fn render(&self, table: &str, rs: &ResultSet, header: bool, _dialect: &dyn Dialect) -> Result<Vec<u8>, DbError> {
         let mut out = format!(
             "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>{}</title></head><body>\n<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\">\n",
             escape(table)
@@ -28,6 +29,6 @@ impl Exporter for HtmlExporter {
             out.push_str(&row("td", r.iter().map(|v| v.as_deref().map(escape).unwrap_or_default())));
         }
         out.push_str("</table>\n</body></html>\n");
-        out
+        Ok(out.into_bytes())
     }
 }

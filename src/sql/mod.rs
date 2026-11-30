@@ -3,10 +3,12 @@
 
 mod batches;
 mod beautify;
+mod complete;
 mod dialect;
 mod diff;
 mod dml;
 mod exclude_rule;
+mod filter;
 mod index_columns;
 mod matview;
 mod keywords;
@@ -27,7 +29,12 @@ pub use beautify::beautify;
 pub use dialect::{dialect_for, CapRows, Dialect, Explain, TableChange};
 pub use read_guard::{check_read, ReadKind};
 pub use parts::{parts_sql, DesignerCaps, IndexParamSpec, OptionKind, OptionSpec, PartsChange, FK_ACTIONS};
-pub use dml::{eq_condition, insert_row};
+pub use dml::{column_values, eq_condition, filtered_select, insert_row};
+pub use filter::filter_sql;
+pub use complete::{complete, insert_completion, typed_at, Catalog, Completion};
+// Outside `sql` only tests name the kind; the editor reads it through `Completion::kind`.
+#[cfg(test)]
+pub use complete::ItemKind;
 pub use exclude_rule::RULE_EVENTS;
 pub use mssql_parts::EXECUTE_AS;
 pub use view_source::{split_view, view_statement};

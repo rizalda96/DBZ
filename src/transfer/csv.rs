@@ -1,6 +1,7 @@
 //! CSV and tab-separated text.
 
 use super::Exporter;
+use crate::db::DbError;
 use crate::domain::{Cell, ResultSet};
 use crate::sql::Dialect;
 
@@ -28,7 +29,7 @@ impl DelimitedExporter {
 }
 
 impl Exporter for DelimitedExporter {
-    fn render(&self, _table: &str, rs: &ResultSet, header: bool, _dialect: &dyn Dialect) -> String {
+    fn render(&self, _table: &str, rs: &ResultSet, header: bool, _dialect: &dyn Dialect) -> Result<Vec<u8>, DbError> {
         let mut out = String::new();
         if header {
             out.push_str(&self.line(rs.columns.iter().map(|c| self.escape(&Some(c.clone())))));
@@ -36,7 +37,7 @@ impl Exporter for DelimitedExporter {
         for r in &rs.rows {
             out.push_str(&self.line(r.iter().map(|v| self.escape(v))));
         }
-        out
+        Ok(out.into_bytes())
     }
 }
 

@@ -9,7 +9,7 @@ use eframe::egui::{self, Ui};
 
 use super::query::{editor_with_results, start_run};
 use crate::app::Act;
-use crate::sql::beautify;
+use crate::sql::{beautify, Catalog};
 use crate::ui::icons::Icon;
 use crate::ui::theme::pal;
 use crate::ui::widgets::{tool_btn, tool_sep, toolbar_frame};
@@ -23,7 +23,7 @@ pub fn view_def_view(ui: &mut Ui, t: &mut ViewTab, acts: &mut Vec<Act>) {
     if let Some(e) = &t.error {
         ui.colored_label(pal().err, format!("  {}", e));
     }
-    editor_with_results(ui, &mut t.query);
+    editor_with_results(ui, &mut t.query, &Catalog::default(), acts);
 }
 
 /// Run (save the view), Preview (run the query), Explain and Beautify SQL.

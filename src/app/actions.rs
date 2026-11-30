@@ -2,7 +2,7 @@
 
 use super::state::{ObjMode, Sel};
 use crate::domain::{AiConfig, ConnConfig, DbKind, RelationKind};
-use crate::transfer::{ArchivePart, ConnSource};
+use crate::transfer::{ArchivePart, ConnSource, ExportSource};
 use crate::ui::theme::ThemePref;
 use crate::worker::Req;
 
@@ -54,6 +54,8 @@ pub enum Act {
     OpenDb(u64, String),
     CloseDb(u64, String),
     RefreshDb(u64, String),
+    /// Loads the column names of these tables for the SQL editor's suggestions.
+    WantColumns(u64, String, Vec<String>),
     NewDb(u64),
     DropDb(u64, String),
     // selection and navigation
@@ -97,6 +99,8 @@ pub enum Act {
     OpenSqlFile,
     // files
     Export(ObjRef),
+    /// The Export wizard for some of a table's rows, or for a query result.
+    ExportFrom(ObjRef, ExportSource),
     Import(u64, String, Option<String>),
     Dump(u64, String, bool),
     /// Dump in the server's own format (PostgreSQL `.dump`).

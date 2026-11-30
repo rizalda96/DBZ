@@ -9,7 +9,7 @@ use eframe::egui::{self, Ui};
 
 use super::query::{editor_with_results, start_run};
 use crate::app::Act;
-use crate::sql::beautify;
+use crate::sql::{beautify, Catalog};
 use crate::ui::icons::Icon;
 use crate::ui::theme::pal;
 use crate::ui::widgets::{search_combo, sql_preview, tool_btn, tool_sep, toolbar_frame};
@@ -28,7 +28,7 @@ pub fn matview_view(ui: &mut Ui, t: &mut MatViewTab, acts: &mut Vec<Act>) {
         ui.colored_label(pal().err, format!("  {}", e));
     }
     match t.sub {
-        MatViewSub::Definition => editor_with_results(ui, &mut t.query),
+        MatViewSub::Definition => editor_with_results(ui, &mut t.query, &Catalog::default(), acts),
         MatViewSub::Advanced => advanced(ui, t),
         MatViewSub::Comment => comment(ui, t),
         MatViewSub::SqlPreview => sql_preview(ui, &t.statements(), "-- No changes"),

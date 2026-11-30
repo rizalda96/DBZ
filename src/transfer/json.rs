@@ -1,6 +1,7 @@
 //! JSON array of objects, one per row.
 
 use super::Exporter;
+use crate::db::DbError;
 use crate::domain::ResultSet;
 use crate::sql::Dialect;
 
@@ -11,7 +12,7 @@ fn json_string(s: &str) -> String {
 }
 
 impl Exporter for JsonExporter {
-    fn render(&self, _table: &str, rs: &ResultSet, _header: bool, _dialect: &dyn Dialect) -> String {
+    fn render(&self, _table: &str, rs: &ResultSet, _header: bool, _dialect: &dyn Dialect) -> Result<Vec<u8>, DbError> {
         let mut out = String::from("[\n");
         for (i, r) in rs.rows.iter().enumerate() {
             let fields: Vec<String> = rs
@@ -24,6 +25,6 @@ impl Exporter for JsonExporter {
             out.push_str(&format!("  {{{}}}{}\n", fields.join(", "), comma));
         }
         out.push_str("]\n");
-        out
+        Ok(out.into_bytes())
     }
 }

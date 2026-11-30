@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Ui};
 
-use crate::app::{Act, ObjMode, ObjRef, Workspace};
+use crate::app::{Act, ObjMode, Workspace};
 use crate::domain::DbKind;
 use crate::ui::icons::Icon;
 use crate::ui::widgets::{menu_style, ribbon_btn, ribbon_sep};
@@ -70,9 +70,9 @@ fn transfer_buttons(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
         let table = if ws.mode == ObjMode::Tables { ws.sel.obj.clone() } else { None };
         acts.push(Act::Import(cid, db, table));
     }
-    let export_target = target.zip(ws.sel.obj.clone()).filter(|_| ws.mode == ObjMode::Tables);
+    let export_target = ws.export_target();
     let export = ribbon_btn(ui, Icon::Export, "Export", false, export_target.is_some()).clicked();
-    if let (true, Some(((cid, db), name))) = (export, export_target) {
-        acts.push(Act::Export(ObjRef { cid, db, name }));
+    if let (true, Some(obj)) = (export, export_target) {
+        acts.push(Act::Export(obj));
     }
 }

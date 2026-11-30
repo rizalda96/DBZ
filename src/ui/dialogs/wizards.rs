@@ -7,19 +7,25 @@ use eframe::egui::{self, RichText, Ui};
 use crate::ui::widgets::{buttons, file_row, win, Choice};
 use crate::app::Act;
 use crate::shared::sanitize;
-use crate::transfer::{ConnSource, ExportFormat, ExportOptions, ImportOptions};
+use crate::transfer::{ConnSource, ExportFormat, ExportOptions, ExportSource, ImportOptions};
 use crate::worker::Req;
 
 pub(super) fn export(ctx: &egui::Context, (cid, db): (u64, &str), opts: &mut ExportOptions, acts: &mut Vec<Act>) -> Choice {
     let mut choice = Choice::None;
     win("Export Wizard").show(ctx, |ui| {
-        ui.label(RichText::new(format!("Export the data of \"{}\" to a file.", opts.table)).strong());
+        export_heading(ui, opts);
         ui.add_space(6.0);
         ui.label("Format:");
         for f in ExportFormat::ALL {
             if ui.radio_value(&mut opts.format, f, f.label()).changed() {
                 opts.path = Path::new(&opts.path).with_extension(f.ext()).to_string_lossy().to_string();
             }
+        }
+        if matches!(opts.source, ExportSource::Rows(_)) && opts.format == ExportFormat::Sql {
+            ui.horizontal(|ui| {
+                ui.label("Table name in the INSERT statements:");
+                ui.text_edit_singleline(&mut opts.table);
+            });
         }
         ui.add_space(6.0);
         ui.checkbox(&mut opts.header, "Include column titles");
@@ -31,10 +37,25 @@ pub(super) fn export(ctx: &egui::Context, (cid, db): (u64, &str), opts: &mut Exp
         choice = buttons(ui, "Export", !opts.path.trim().is_empty());
     });
     if choice == Choice::Ok {
-        acts.push(Act::Status(format!("Exporting {}…", opts.table)));
+        acts.push(Act::Status(format!("Exporting {}…", opts.subject())));
         acts.push(Act::Send(cid, Req::Export { db: db.to_string(), opts: opts.clone() }));
     }
     choice
+}
+
+/// What the wizard exports: a whole table, the filtered rows of one, or a query result.
+fn export_heading(ui: &mut Ui, opts: &ExportOptions) {
+    let text = match &opts.source {
+        ExportSource::Table => format!("Export the data of \"{}\" to a file.", opts.table),
+        ExportSource::Filtered { .. } => format!("Export the rows of \"{}\" that the current filter and sort show, from every page.", opts.table),
+        ExportSource::Rows(rs) => format!("Export the {} record(s) of the query result to a file.", rs.rows.len()),
+    };
+    ui.label(RichText::new(text).strong());
+    if let ExportSource::Filtered { filter, .. } = &opts.source {
+        if !filter.trim().is_empty() {
+            ui.label(RichText::new(format!("WHERE {}", filter.trim())).monospace());
+        }
+    }
 }
 
 pub(super) fn import(ctx: &egui::Context, (cid, db): (u64, &str), opts: &mut ImportOptions, tables: &[String], acts: &mut Vec<Act>) -> Choice {
