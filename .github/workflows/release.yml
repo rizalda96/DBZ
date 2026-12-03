@@ -82,6 +82,19 @@ jobs:
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked
 
+      # cargo-packager downloads AppRun with mode 764 (no execute bit for "others"), and the
+      # appimagetool inside linuxdeploy-plugin-appimage (pulled from its "continuous" release)
+      # now refuses an AppDir whose AppRun isn't a+rx. cargo-packager skips the download when
+      # the file is already in its cache, so put an executable copy there first.
+      - name: AppImage launcher
+        if: runner.os == 'Linux'
+        run: |
+          dir="$HOME/.cache/.cargo-packager/AppImage"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/AppRun-x86_64" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$dir/AppRun-x86_64"
+
       - name: Package
         run: cargo packager --release --target ${{ matrix.target }} --formats ${{ matrix.formats }}
 
