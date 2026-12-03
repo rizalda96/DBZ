@@ -1,11 +1,11 @@
 //! The dialog that sets a filter condition's value: the value (two for a range, one
-//! per line for a list, SQL for Custom) and the values the column already holds.
+//! per line for a list) and the values the column already holds.
 
 use eframe::egui::{self, RichText, Stroke, Ui};
 
 use super::filter_state::{Suggestions, ValueEdit};
 use super::DataTab;
-use crate::domain::{Arity, FilterOp};
+use crate::domain::Arity;
 use crate::ui::theme::pal;
 use crate::ui::widgets::{buttons, win, Choice};
 
@@ -14,14 +14,11 @@ const WIDTH: f32 = 340.0;
 
 pub(super) fn show(ctx: &egui::Context, t: &mut DataTab) {
     let Some(edit) = t.value_edit.as_mut() else { return };
-    let title = if edit.op == FilterOp::Custom { "Custom Condition" } else { "Value" };
     let mut choice = Choice::None;
-    win(title).show(ctx, |ui| {
+    win("Value").show(ctx, |ui| {
         ui.set_width(WIDTH);
         value_fields(ui, edit);
-        if edit.op != FilterOp::Custom {
-            suggestions(ui, edit);
-        }
+        suggestions(ui, edit);
         choice = buttons(ui, "OK", true);
     });
     match choice {
@@ -33,10 +30,6 @@ pub(super) fn show(ctx: &egui::Context, t: &mut DataTab) {
 
 fn value_fields(ui: &mut Ui, e: &mut ValueEdit) {
     match (e.op, e.op.arity()) {
-        (FilterOp::Custom, _) => {
-            ui.label("A SQL condition, used as it is (e.g. price * qty > 100):");
-            ui.add(egui::TextEdit::multiline(&mut e.text).code_editor().desired_rows(3).desired_width(f32::INFINITY));
-        }
         (_, Arity::Two) => {
             labeled(ui, "From", &mut e.text);
             labeled(ui, "To", &mut e.text2);

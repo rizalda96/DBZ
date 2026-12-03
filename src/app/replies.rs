@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::{ConnStatus, Dbz, DbState, Tab};
 use crate::db::DbError;
-use crate::domain::{FieldDef, IndexChoices, ResultSet, RoutineInfo, TableInfo, TableParts};
+use crate::domain::{FieldDef, IndexChoices, ResultSet, RoutineInfo, ScriptRun, TableInfo, TableParts};
 use crate::ui::views::RowState;
 use crate::worker::{Resp, TablePage};
 
@@ -54,7 +54,7 @@ impl Dbz {
             }
             Resp::ViewSource { db, view, result } => self.view_source(cid, db, view, result),
             Resp::RoutineSource { db, name, result } => self.routine_source(cid, db, name, result),
-            Resp::Query { tab, results, error, elapsed } => self.query_done(cid, tab, (results, error), elapsed),
+            Resp::Query { tab, results, error, run } => self.query_done(cid, tab, (results, error), run),
             Resp::TableData { tab, result, sql, elapsed } => self.table_data(tab, result, sql, elapsed),
             Resp::ColumnValues { tab, column, result } => {
                 if let Some(Tab::Data(d)) = self.ws.tab_mut(tab) {
@@ -62,6 +62,7 @@ impl Dbz {
                 }
             }
             Resp::Exec { tab, db, result, purpose } => self.exec_done(cid, (tab, db), result, purpose),
+            Resp::DbChoices(r) => self.db_choices(cid, r),
             Resp::Task(r) => self.task_done(cid, r),
             // Only the AI's own connection answers these, and `ai_poll` reads that one.
             Resp::AiRead(_) => {}
@@ -247,11 +248,12 @@ impl Dbz {
         }
     }
 
-    fn query_done(&mut self, cid: u64, tab: u64, (results, error): (Vec<ResultSet>, Option<(String, DbError)>), elapsed: Duration) {
+    fn query_done(&mut self, cid: u64, tab: u64, (results, error): (Vec<ResultSet>, Option<(String, DbError)>), run: ScriptRun) {
         let Some(q) = self.ws.tab_mut(tab).and_then(Tab::query_mut) else { return };
         q.running = false;
+        let elapsed = run.elapsed;
         q.elapsed = Some(elapsed);
-        q.view = if error.is_some() { 0 } else { results.iter().position(|r| r.has_rows).map(|i| i + 1).unwrap_or(0) };
+        q.summary = Some(run);
         q.sel_cell = None;
         q.sort = None;
         let changed_schema = results.iter().any(|r| {
@@ -264,6 +266,7 @@ impl Dbz {
         };
         q.results = results;
         q.error = error.map(|(st, e)| (st, e.to_string()));
+        q.view = q.outcome_view();
         let db = q.db.clone();
         if changed_schema {
             self.refresh_conn(cid);
@@ -289,11 +292,13 @@ impl Dbz {
         d.columns = rs.columns;
         d.rows = rs.rows.into_iter().map(RowState::loaded).collect();
         d.total = total;
+        d.refreshed = Some(std::time::Instant::now());
         d.error = None;
         d.editing = None;
         if d.sel.is_some_and(|(r, _)| r >= d.rows.len()) {
             d.sel = None;
         }
+        d.row_pick = None;
     }
 
     fn task_done(&mut self, cid: u64, r: Result<String, DbError>) {

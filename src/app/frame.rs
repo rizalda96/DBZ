@@ -1,8 +1,8 @@
 //! The eframe entry points: lays out the panes each frame and runs the collected acts.
 
-use eframe::egui::{self, Stroke, Ui};
+use eframe::egui::{self, Rect, Stroke, Ui};
 
-use super::{Act, Dbz, Tab};
+use super::{Act, Dbz, Section, Tab};
 use crate::ui::splash::{show_splash, splash_frame};
 use crate::ui::theme::{self, pal};
 use crate::ui::panes::SearchBox;
@@ -14,6 +14,11 @@ impl eframe::App for Dbz {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
             ctx.request_repaint();
         }
+    }
+
+    /// Closing with unsaved queries open keeps them for the Recovery dialog.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.autosave_now();
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -31,6 +36,7 @@ impl eframe::App for Dbz {
             self.do_act(a);
         }
         self.screenshot_step(&ctx);
+        self.autosave_step(&ctx);
         if self.ai.busy.is_some() {
             // Keeps the loading indicator's seconds moving.
             ctx.request_repaint_after(std::time::Duration::from_secs(1));
@@ -68,12 +74,14 @@ impl Dbz {
             .exact_size(26.0)
             .frame(bordered(pal().header_bg).inner_margin(egui::Margin::symmetric(6, 0)))
             .show(ui, |ui| panes::status_bar(ui, ws, &self.status));
-        egui::Panel::left("nav")
+        let nav = egui::Panel::left("nav")
             .resizable(true)
             .default_size(260.0)
             .min_size(170.0)
             .frame(bordered(pal().surface))
-            .show(ui, |ui| panes::nav(ui, ws, &mut prefs.tree_filter, acts));
+            .show(ui, |ui| panes::nav(ui, ws, &mut prefs.tree_filter, acts))
+            .response
+            .rect;
         if self.ai.open {
             let can_start = self.ai.target.is_some() || ws.sel.conn_db().is_some();
             let chat = &mut self.ai;
@@ -92,8 +100,25 @@ impl Dbz {
                 .min_size(180.0)
                 .frame(bordered(pal().surface))
                 .show(ui, |ui| panes::info(ui, ws, prefs, acts));
+        } else {
+            egui::Panel::right("info_strip").exact_size(30.0).resizable(false).frame(bordered(pal().header_bg)).show(ui, |ui| panes::info_strip(ui, prefs));
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(pal().surface)).show(ui, |ui| self.work_area(ui, acts));
+        let work = egui::CentralPanel::default().frame(egui::Frame::new().fill(pal().surface)).show(ui, |ui| self.work_area(ui, acts)).response.rect;
+        self.note_section(ui.ctx(), nav, work);
+    }
+
+    /// Remembers whether the last mouse press landed in the tree or the work area, for
+    /// Ctrl+F. Presses in a popup or menu (drawn above the panels) don't count.
+    fn note_section(&mut self, ctx: &egui::Context, nav: Rect, work: Rect) {
+        let Some(pos) = ctx.input(|i| i.pointer.press_origin().filter(|_| i.pointer.any_pressed())) else { return };
+        if ctx.layer_id_at(pos).is_some_and(|l| l.order != egui::Order::Background) {
+            return;
+        }
+        if nav.contains(pos) {
+            self.panes.section = Section::Nav;
+        } else if work.contains(pos) {
+            self.panes.section = Section::Work;
+        }
     }
 
     /// The tab strip and the active tab.
@@ -113,10 +138,32 @@ impl Dbz {
         }
     }
 
+    /// Ctrl+F searches the section the mouse last pressed in, the work area by default:
+    /// the object list on the Objects tab, the loaded rows on a data tab. Other tabs
+    /// have no search box of their own, so it falls back to the tree.
+    fn search_shortcut(&mut self, ctx: &egui::Context) {
+        if !panes::search_pressed(ctx) {
+            return;
+        }
+        let tree = (SearchBox::Tree, &self.panes.tree_filter);
+        if self.panes.section == Section::Nav {
+            return panes::focus_search(ctx, tree.0, tree.1);
+        }
+        if self.ws.active == 0 {
+            return panes::focus_search(ctx, SearchBox::Objects, &self.panes.obj_filter);
+        }
+        match self.ws.tabs.get_mut(self.ws.active - 1) {
+            Some(Tab::Data(d)) => {
+                d.find.open = true;
+                panes::focus_search(ctx, SearchBox::Data(d.id), &d.find.text);
+            }
+            _ => panes::focus_search(ctx, tree.0, tree.1),
+        }
+    }
+
     /// Ctrl+Q new query, Ctrl+W close tab, F5 refresh (or reload the data tab), Ctrl+F search.
     fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
-        let search = if self.ws.active == 0 { (SearchBox::Objects, &self.panes.obj_filter) } else { (SearchBox::Tree, &self.panes.tree_filter) };
-        panes::search_shortcut(ctx, search.0, search.1);
+        self.search_shortcut(ctx);
         let (q, w, f5) = ctx.input_mut(|i| {
             (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Q), i.consume_key(egui::Modifiers::COMMAND, egui::Key::W), i.consume_key(egui::Modifiers::NONE, egui::Key::F5))
         });

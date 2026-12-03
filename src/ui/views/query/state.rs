@@ -2,8 +2,11 @@
 
 use std::time::Duration;
 
-use crate::domain::{sort_rows, ResultSet};
+use crate::domain::{sort_rows, ResultSet, ScriptRun};
 use crate::sql::Completion;
+
+/// `view` of the Summary tab.
+pub const SUMMARY_VIEW: usize = usize::MAX;
 
 const HINT: &str = "Write SQL above and press Run (Ctrl+R). Select part of the text to run just that part.";
 
@@ -21,8 +24,12 @@ pub struct QueryTab {
     pub error: Option<(String, String)>,
     pub running: bool,
     pub elapsed: Option<Duration>,
-    /// 0 = Message tab, i = results[i - 1].
+    /// 0 = Message tab, i = results[i - 1], [`SUMMARY_VIEW`] = Summary.
     pub view: usize,
+    /// How each statement of the last run went.
+    pub summary: Option<ScriptRun>,
+    /// The Summary lists only the statements that failed.
+    pub errors_only: bool,
     pub sel_cell: Option<(usize, usize)>,
     /// (result tab, column, descending) the rows were last sorted by; None after a run.
     pub sort: Option<(usize, usize, bool)>,
@@ -80,6 +87,8 @@ impl QueryTab {
             running: false,
             elapsed: None,
             view: 0,
+            summary: None,
+            errors_only: false,
             sel_cell: None,
             sort: None,
             dirty: false,
@@ -134,15 +143,27 @@ impl QueryTab {
         self.sort.filter(|(v, _, _)| *v == self.view).map(|(_, c, d)| (c, d))
     }
 
-    /// Rows in the result tab being shown (0 on the Message tab).
+    /// Rows in the result tab being shown (0 on the Message and Summary tabs).
     pub fn shown_rows(&self) -> usize {
-        self.view.checked_sub(1).and_then(|i| self.results.get(i)).map(|r| r.rows.len()).unwrap_or(0)
+        self.result_view().map(|r| r.rows.len()).unwrap_or(0)
+    }
+
+    /// The result set whose tab is shown, if a result tab is.
+    pub fn result_view(&self) -> Option<&ResultSet> {
+        self.view.checked_sub(1).and_then(|i| self.results.get(i))
+    }
+
+    /// The tab a finished run opens on: its first rows when it ran through, else the
+    /// Summary (which also shows the statement that failed).
+    pub fn outcome_view(&self) -> usize {
+        let rows = self.results.iter().position(|r| r.has_rows).filter(|_| self.error.is_none());
+        rows.map_or(SUMMARY_VIEW, |i| i + 1)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CompletePopup, QueryTab};
+    use super::{CompletePopup, QueryTab, SUMMARY_VIEW};
     use crate::domain::ResultSet;
     use crate::sql::{Completion, ItemKind};
 
@@ -171,5 +192,20 @@ mod tests {
         assert_eq!(t.results[0].rows[0][0].as_deref(), Some("10"));
         t.view = 0;
         assert_eq!(t.sorted(), None);
+    }
+
+    #[test]
+    fn a_run_opens_its_rows_or_the_summary() {
+        let mut t = QueryTab::new(1, 1, "db".into(), String::new());
+        let rows = ResultSet { has_rows: true, ..Default::default() };
+        t.results = vec![ResultSet::default(), rows];
+        assert_eq!(t.outcome_view(), 2);
+        t.error = Some(("SELECT x".into(), "boom".into()));
+        assert_eq!(t.outcome_view(), SUMMARY_VIEW);
+        t.error = None;
+        t.results = vec![ResultSet::default()];
+        assert_eq!(t.outcome_view(), SUMMARY_VIEW);
+        t.view = SUMMARY_VIEW;
+        assert_eq!(t.shown_rows(), 0);
     }
 }

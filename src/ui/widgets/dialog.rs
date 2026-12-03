@@ -41,6 +41,16 @@ pub fn buttons(ui: &mut Ui, ok_label: &str, ok_enabled: bool) -> Choice {
     choice
 }
 
+/// A dialog's row of page tabs ("General | Comment | SQL Preview"); `page` indexes `labels`.
+pub fn page_strip(ui: &mut Ui, page: &mut usize, labels: &[&str]) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        for (i, label) in labels.iter().enumerate() {
+            ui.selectable_value(page, i, *label);
+        }
+    });
+}
+
 /// A path box with a "…" button that opens a file picker.
 pub fn file_row(ui: &mut Ui, path: &mut String, hint: &str, pick: impl FnOnce() -> Option<std::path::PathBuf>) {
     ui.horizontal(|ui| {

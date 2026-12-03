@@ -2,7 +2,7 @@
 
 use super::driver::{find_word, number, text, Driver};
 use super::DbError;
-use crate::domain::{CheckDef, Collation, ExcludeDef, ForeignKeyDef, IndexChoices, IndexDef, OpClass, Row, RuleDef, SchemaName, TableOptions, TableParts, TriggerDef, UniqueDef};
+use crate::domain::{CheckDef, Collation, DbChoices, ExcludeDef, Extension, ForeignKeyDef, IndexChoices, IndexDef, OpClass, Row, RuleDef, SchemaName, TableOptions, TableParts, TriggerDef, UniqueDef};
 
 /// Indexes that don't back a constraint (those show under their own tab).
 const INDEXES_SQL: &str = "SELECT i.relname, am.amname, ix.indisunique, obj_description(i.oid, 'pg_class'), \
@@ -62,6 +62,11 @@ const OPTIONS_SQL: &str = "SELECT c.relpersistence = 'u', pg_get_userbyid(c.relo
      COALESCE((SELECT substring(o from 'fillfactor=(.*)') FROM unnest(c.reloptions) o WHERE o LIKE 'fillfactor=%'), '') \
      FROM pg_class c LEFT JOIN pg_tablespace ts ON ts.oid = c.reltablespace WHERE c.oid = {reg}::regclass";
 
+/// Server-side encodings (`PG_SQL_ASCII` … `PG_KOI8U`); the higher ids are client-only.
+const ENCODINGS_SQL: &str = "SELECT pg_encoding_to_char(i) FROM generate_series(0, 34) i WHERE pg_encoding_to_char(i) <> '' ORDER BY 1";
+const TEMPLATES_SQL: &str = "SELECT datname FROM pg_database ORDER BY datname";
+const EXTENSIONS_SQL: &str = "SELECT name, COALESCE(default_version, ''), COALESCE(comment, '') FROM pg_available_extensions ORDER BY name";
+
 /// Every schema but the per-session temporary ones.
 const ALL_SCHEMAS_SQL: &str = "SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_(toast_)?temp_' ORDER BY nspname";
 /// Collations usable with this database's encoding.
@@ -112,6 +117,20 @@ pub(super) fn index_choices(d: &mut dyn Driver, db: &str) -> Result<IndexChoices
         tables: schema_names(&d.rows(db, REF_TABLES_SQL)?),
         trigger_functions: schema_names(&d.rows(db, TRIGGER_FUNCTIONS_SQL)?),
         roles: d.rows(db, ROLES_SQL)?.iter().map(|r| text(&r[0])).collect(),
+    })
+}
+
+/// What the New Database window offers: owners, templates, encodings, tablespaces
+/// and the extensions that can be installed.
+pub(super) fn db_choices(d: &mut dyn Driver) -> Result<DbChoices, DbError> {
+    let names = |d: &mut dyn Driver, sql: &str| -> Result<Vec<String>, DbError> { Ok(d.rows("", sql)?.iter().map(|r| text(&r[0])).collect()) };
+    Ok(DbChoices {
+        owners: names(d, ROLES_SQL)?,
+        templates: names(d, TEMPLATES_SQL)?,
+        encodings: names(d, ENCODINGS_SQL)?,
+        tablespaces: names(d, TABLESPACES_SQL)?,
+        extensions: d.rows("", EXTENSIONS_SQL)?.iter().map(|r| Extension { name: text(&r[0]), version: text(&r[1]), comment: text(&r[2]) }).collect(),
+        ..Default::default()
     })
 }
 

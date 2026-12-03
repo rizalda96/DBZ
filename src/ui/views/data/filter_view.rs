@@ -11,7 +11,16 @@ use crate::ui::widgets::search_list;
 
 /// Each group level moves its rows this far right.
 const INDENT: f32 = 20.0;
+/// Tallest the conditions fit themselves to before they scroll.
 const MAX_HEIGHT: f32 = 220.0;
+/// Limits of a dragged height.
+const MIN_HEIGHT: f32 = 24.0;
+/// Room a dragged filter leaves below it for the grid and the bottom bar.
+const GRID_ROOM: f32 = 150.0;
+/// Height of the draggable bottom edge.
+const HANDLE: f32 = 7.0;
+/// Width of the Custom condition's text box.
+const CUSTOM_WIDTH: f32 = 360.0;
 /// Longest value text shown in a row.
 const VALUE_CHARS: usize = 40;
 
@@ -22,6 +31,8 @@ enum Cmd {
     Column(Vec<usize>, String),
     Op(Vec<usize>, FilterOp),
     Value(Vec<usize>),
+    /// The Custom SQL typed in the row; true when Enter asked to apply it.
+    Custom(Vec<usize>, String, bool),
     AddAfter(Vec<usize>),
     GroupAfter(Vec<usize>),
     AddInto(Vec<usize>),
@@ -36,17 +47,50 @@ struct Cx<'a> {
 
 pub(super) fn show(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
     let mut cmd = None;
-    egui::ScrollArea::vertical().max_height(MAX_HEIGHT).auto_shrink([false, true]).id_salt(("dfilter", t.id)).show(ui, |ui| {
-        let mut cx = Cx { columns: &t.columns, cmd: &mut cmd };
-        entries(ui, &t.filter.entries, &[], &mut cx);
-        if t.filter.entries.is_empty() && ui.button("+ Add condition").clicked() {
-            *cx.cmd = Some(Cmd::AddAfter(Vec::new()));
-        }
-    });
+    let area = egui::ScrollArea::vertical().id_salt(("dfilter", t.id));
+    // Fits the conditions up to MAX_HEIGHT until the edge is dragged, then keeps that height.
+    let area = match t.filter_height {
+        Some(h) => area.max_height(h).auto_shrink([false, false]),
+        None => area.max_height(MAX_HEIGHT).auto_shrink([false, true]),
+    };
+    let shown = area
+        .show(ui, |ui| {
+            let mut cx = Cx { columns: &t.columns, cmd: &mut cmd };
+            entries(ui, &t.filter.entries, &[], &mut cx);
+            if t.filter.entries.is_empty() && ui.button("+ Add condition").clicked() {
+                *cx.cmd = Some(Cmd::AddAfter(Vec::new()));
+            }
+        })
+        .inner_rect
+        .height();
     footer(ui, t, acts);
+    resize_handle(ui, t, shown);
     if let Some(c) = cmd {
         run(t, c, acts);
     }
+}
+
+/// The filter's bottom edge: drag to make the conditions taller or shorter,
+/// double-click to fit them again.
+fn resize_handle(ui: &mut Ui, t: &mut DataTab, shown: f32) {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), HANDLE), egui::Sense::click_and_drag());
+    let active = resp.hovered() || resp.dragged();
+    if active {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+    }
+    let color = if active { pal().accent } else { pal().border };
+    let y = rect.center().y;
+    ui.painter().line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(if active { 2.0 } else { 1.0 }, color));
+    if resp.dragged() {
+        let h = t.filter_height.unwrap_or(shown) + resp.drag_delta().y;
+        // Leaves the grid and the bottom bar below at least GRID_ROOM.
+        let most = (shown + ui.available_height() - GRID_ROOM).max(MIN_HEIGHT);
+        t.filter_height = Some(h.clamp(MIN_HEIGHT, most));
+    }
+    if resp.double_clicked() {
+        t.filter_height = None;
+    }
+    resp.on_hover_text("Drag to resize the filter, double-click to fit");
 }
 
 fn entries(ui: &mut Ui, list: &[FilterEntry], parent: &[usize], cx: &mut Cx) {
@@ -67,7 +111,9 @@ fn condition_row(ui: &mut Ui, e: &FilterEntry, c: &Condition, path: &[usize], cx
             column_menu(ui, &c.column, path, cx);
         }
         op_menu(ui, c.op, path, cx);
-        if c.op.arity() != Arity::None && link(ui, &value_text(c)).on_hover_text("Click to set the value").clicked() {
+        if c.op == FilterOp::Custom {
+            custom_edit(ui, c, path, cx);
+        } else if c.op.arity() != Arity::None && link(ui, &value_text(c)).on_hover_text("Click to set the value").clicked() {
             *cx.cmd = Some(Cmd::Value(path.to_vec()));
         }
         add_buttons(ui, path, cx);
@@ -107,6 +153,21 @@ fn lead(ui: &mut Ui, e: &FilterEntry, path: &[usize], cx: &mut Cx) {
     }
     if path.last().is_some_and(|i| *i > 0) && link(ui, e.joiner.label()).on_hover_text("Click to switch between and / or").clicked() {
         *cx.cmd = Some(Cmd::Joiner(path.to_vec()));
+    }
+}
+
+/// Custom is typed right in the row: a SQL condition used as it is. Enter applies it.
+fn custom_edit(ui: &mut Ui, c: &Condition, path: &[usize], cx: &mut Cx) {
+    let mut text = c.values.first().cloned().unwrap_or_default();
+    let edit = egui::TextEdit::singleline(&mut text)
+        .id(ui.make_persistent_id(("dfilter_custom", path)))
+        .code_editor()
+        .hint_text("SQL condition, e.g. price * qty > 100")
+        .desired_width(CUSTOM_WIDTH);
+    let resp = ui.add(edit);
+    let submit = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if resp.changed() || submit {
+        *cx.cmd = Some(Cmd::Custom(path.to_vec(), text, submit));
     }
 }
 
@@ -209,6 +270,15 @@ fn run(t: &mut DataTab, cmd: Cmd, acts: &mut Vec<Act>) {
         Cmd::Value(p) => {
             if let Some(req) = t.open_value_edit(p) {
                 acts.push(Act::Send(t.cid, req));
+            }
+        }
+        Cmd::Custom(p, text, submit) => {
+            if let Some(c) = t.filter.condition_mut(&p) {
+                c.values = vec![text];
+            }
+            if submit {
+                t.apply_filter();
+                reload(t, acts);
             }
         }
         Cmd::AddAfter(p) => {

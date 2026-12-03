@@ -14,11 +14,11 @@ mod status_bar;
 mod tab_bar;
 
 pub use ai_chat::ai_chat;
-pub use info::info;
+pub use info::{info, info_strip};
 pub use menu_bar::menu_bar;
 pub use nav::nav;
 pub use objects::objects;
 pub use ribbon::ribbon;
-pub use search::{search_shortcut, SearchBox};
+pub use search::{focus_search, hint as search_hint, search_pressed, SearchBox};
 pub use status_bar::status_bar;
 pub use tab_bar::tab_bar;

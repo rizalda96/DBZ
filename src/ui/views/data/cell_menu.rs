@@ -58,6 +58,7 @@ pub(super) fn apply(ui: &Ui, t: &mut DataTab, (r, c): (usize, usize), cmd: CellC
         CellCmd::Edit => t.start_edit(r, c),
         CellCmd::SetNull => t.rows[r].cur[c] = None,
         CellCmd::SetEmpty => t.rows[r].cur[c] = Some(String::new()),
+        CellCmd::Copy if t.row_picked(r) => ui.ctx().copy_text(t.rows_text(&t.target_rows())),
         CellCmd::Copy => ui.ctx().copy_text(t.rows[r].cur[c].clone().unwrap_or_default()),
         CellCmd::CopyInsert => ui.ctx().copy_text(t.insert_sql(r)),
         CellCmd::Filter => {
@@ -65,7 +66,8 @@ pub(super) fn apply(ui: &Ui, t: &mut DataTab, (r, c): (usize, usize), cmd: CellC
             reload(t, acts);
         }
         CellCmd::AddRow => t.add_row(),
-        CellCmd::DeleteRow => t.delete_row(r, false),
+        CellCmd::DeleteRow if t.row_picked(r) => t.delete_rows(&t.target_rows(), false),
+        CellCmd::DeleteRow => t.delete_rows(&[r], false),
         CellCmd::Refresh => reload(t, acts),
     }
 }

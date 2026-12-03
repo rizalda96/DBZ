@@ -1,12 +1,11 @@
-//! Small dialogs: alert, please wait, confirm, new database, save query, rename, about.
+//! Small dialogs: alert, please wait, confirm, save query, rename, about.
 
 use eframe::egui::{self, vec2, Color32, FontId, RichText, Sense};
 
 use std::time::Duration;
 
 use crate::app::{Act, RunningTask};
-use crate::domain::DbKind;
-use crate::sql::{dialect_for, Dialect};
+use crate::sql::Dialect;
 use crate::ui::icons;
 use crate::ui::theme::{pal, WARNING};
 use crate::ui::widgets::{buttons, win, Choice};
@@ -78,33 +77,6 @@ pub(super) fn confirm(ctx: &egui::Context, title: &str, msg: &str) -> Choice {
         });
         choice = buttons(ui, "OK", true);
     });
-    choice
-}
-
-pub(super) fn new_db(ctx: &egui::Context, (cid, kind): (u64, DbKind), name: &mut String, charset: &mut String, acts: &mut Vec<Act>) -> Choice {
-    let mut choice = Choice::None;
-    let charset_label = match kind {
-        DbKind::PostgreSql => "Encoding:",
-        DbKind::SqlServer => "Collation:",
-        DbKind::MySql | DbKind::MariaDb => "Character Set:",
-    };
-    win("New Database").show(ctx, |ui| {
-        egui::Grid::new("newdb").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
-            ui.label("Database Name:");
-            ui.add(egui::TextEdit::singleline(name).desired_width(240.0));
-            ui.end_row();
-            ui.label(charset_label);
-            ui.add(egui::TextEdit::singleline(charset).desired_width(240.0));
-            ui.end_row();
-        });
-        choice = buttons(ui, "OK", !name.trim().is_empty());
-    });
-    if choice == Choice::Ok {
-        // Quotes, semicolons and spaces are never valid in a character set name.
-        let cs = charset.trim().replace(['\'', ';', ' '], "");
-        let sql = dialect_for(kind).create_database(name.trim(), &cs);
-        acts.push(Act::Send(cid, Req::Exec { tab: 0, db: String::new(), stmts: vec![sql], purpose: Purpose::Other("database".into()) }));
-    }
     choice
 }
 

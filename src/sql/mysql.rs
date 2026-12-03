@@ -1,10 +1,11 @@
 //! MySQL / MariaDB syntax.
 
+use super::database::{token, DbScript};
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, SqlTemplates, TableChange};
 use super::diff::{diff, ColumnDiff};
 use super::mysql_parts as parts;
 use super::parts::{ConstraintKind, DesignerCaps};
-use crate::domain::{FieldDef, IndexDef, TableOptions, TriggerDef};
+use crate::domain::{FieldDef, IndexDef, NewDatabase, TableOptions, TriggerDef};
 
 pub struct MySqlDialect;
 
@@ -78,12 +79,15 @@ impl Dialect for MySqlDialect {
         format!("ALTER TABLE {} RENAME TO {}", self.quote_ident(table), self.quote_ident(new_name))
     }
 
-    fn create_database(&self, name: &str, charset: &str) -> String {
-        if charset.is_empty() {
-            format!("CREATE DATABASE {}", self.quote_ident(name))
-        } else {
-            format!("CREATE DATABASE {} CHARACTER SET {}", self.quote_ident(name), charset)
+    /// Character set and collation are names from the server's lists, so they go in unquoted.
+    fn create_database(&self, db: &NewDatabase) -> DbScript {
+        let mut sql = format!("CREATE DATABASE {}", self.quote_ident(db.name.trim()));
+        for (key, value) in [("CHARACTER SET", token(&db.charset)), ("COLLATE", token(&db.collation))] {
+            if !value.is_empty() {
+                sql.push_str(&format!(" {} {}", key, value));
+            }
         }
+        DbScript { server: vec![sql], inside: vec![] }
     }
 
     fn begin_transaction(&self) -> &'static str {
@@ -135,10 +139,6 @@ impl Dialect for MySqlDialect {
 
     fn import_field(&self, name: &str) -> FieldDef {
         FieldDef { name: name.to_string(), ty: "varchar".into(), length: "255".into(), ..Default::default() }
-    }
-
-    fn default_charset(&self) -> &'static str {
-        "utf8mb4"
     }
 
     fn dump_prologue(&self) -> &'static str {

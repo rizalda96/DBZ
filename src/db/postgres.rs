@@ -8,7 +8,7 @@ use postgres::SimpleQueryMessage;
 
 use super::driver::{number, text, Driver};
 use super::{postgres_parts, DbError};
-use crate::domain::{ConnConfig, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
+use crate::domain::{ConnConfig, DbChoices, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
 use crate::sql::{Dialect, PgDialect};
 
 static DIALECT: PgDialect = PgDialect;
@@ -141,6 +141,10 @@ impl Driver for PgDriver {
 
     fn table_parts(&mut self, db: &str, table: &str) -> Result<TableParts, DbError> {
         postgres_parts::table_parts(self, db, &Self::regclass(table))
+    }
+
+    fn db_choices(&mut self) -> Result<DbChoices, DbError> {
+        postgres_parts::db_choices(self)
     }
 
     fn index_choices(&mut self, db: &str) -> Result<IndexChoices, DbError> {

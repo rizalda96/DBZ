@@ -21,6 +21,7 @@ pub fn tab_bar(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
     ui.painter().rect_filled(rect, 0.0, pal().tab_strip);
     ui.painter().line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, pal().border));
     let objects = TabInfo { index: 0, title: "Objects".into(), icon: Icon::Folder, id: 0 };
+    let ids: Vec<u64> = ws.tabs.iter().map(|t| t.id()).collect();
     let tabs = ws.tabs.iter().enumerate().map(|(i, t)| TabInfo { index: i + 1, title: t.title(&ws.conns), icon: t.icon(), id: t.id() });
     let max_w = ((rect.width() - 8.0) / (ws.tabs.len() + 1) as f32).clamp(90.0, 280.0);
     let mut x = rect.left() + 4.0;
@@ -31,12 +32,36 @@ pub fn tab_bar(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
             break;
         }
         let tr = Rect::from_min_size(pos2(x, rect.top() + 4.0), vec2(w, rect.height() - 4.0));
-        draw_tab(ui, tr, &tab, ws.active == tab.index, acts);
+        let resp = draw_tab(ui, tr, &tab, ws.active == tab.index, acts);
+        context_menu(&resp.on_hover_text(&tab.title), |ui| tab_menu(ui, &tab, &ids, acts));
         x += w + 2.0;
     }
 }
 
-fn draw_tab(ui: &mut Ui, tr: Rect, tab: &TabInfo, active: bool, acts: &mut Vec<Act>) {
+/// Right-click on a tab: Close, Close Others, Close Tabs to the Right, Close All.
+/// `ids` are the work tabs in order; the Objects tab only offers Close All.
+fn tab_menu(ui: &mut Ui, tab: &TabInfo, ids: &[u64], acts: &mut Vec<Act>) {
+    let at = tab.index.saturating_sub(1);
+    if tab.index > 0 {
+        menu_item(ui, acts, "Close", Act::CloseTab(tab.index));
+        let others: Vec<u64> = ids.iter().copied().filter(|id| *id != tab.id).collect();
+        close_item(ui, acts, "Close Others", others);
+        close_item(ui, acts, "Close Tabs to the Right", ids[at + 1..].to_vec());
+        ui.separator();
+    }
+    close_item(ui, acts, "Close All", ids.to_vec());
+}
+
+/// A menu entry closing `ids`; greyed out when there is nothing to close.
+fn close_item(ui: &mut Ui, acts: &mut Vec<Act>, label: &str, ids: Vec<u64>) {
+    if ui.add_enabled(!ids.is_empty(), egui::Button::new(label)).clicked() {
+        acts.push(Act::CloseTabs(ids));
+        ui.close();
+    }
+}
+
+/// Paints one tab and handles its clicks; returns its response for the context menu.
+fn draw_tab(ui: &mut Ui, tr: Rect, tab: &TabInfo, active: bool, acts: &mut Vec<Act>) -> Response {
     let resp = ui.interact(tr, ui.scope_id().with(("tab", tab.id)), Sense::click());
     let p = ui.painter().with_clip_rect(tr);
     let fill = if active { pal().surface } else if resp.hovered() { pal().tab_hover } else { pal().tab_inactive };
@@ -54,9 +79,7 @@ fn draw_tab(ui: &mut Ui, tr: Rect, tab: &TabInfo, active: bool, acts: &mut Vec<A
     } else if resp.clicked() {
         acts.push(Act::Activate(tab.index));
     }
-    if tab.index > 0 {
-        context_menu(&resp.on_hover_text(&tab.title), |ui| menu_item(ui, acts, "Close", Act::CloseTab(tab.index)));
-    }
+    resp
 }
 
 /// The "×" of a work tab; true when the tab should close (× click or middle click).

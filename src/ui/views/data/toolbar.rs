@@ -2,7 +2,7 @@
 
 use eframe::egui::Ui;
 
-use super::{filter_view, reload, DataTab};
+use super::{filter_view, find_bar, reload, DataTab};
 use crate::app::{Act, ObjRef};
 use crate::ui::icons::Icon;
 use crate::ui::widgets::{tool_btn, tool_sep, toolbar_frame};
@@ -10,6 +10,9 @@ use crate::ui::widgets::{tool_btn, tool_sep, toolbar_frame};
 pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<Act>) {
     toolbar_frame().show(ui, |ui| {
         ui.horizontal(|ui| buttons(ui, t, editable, acts));
+        if t.find.open {
+            find_bar::show(ui, t);
+        }
         if t.show_filter {
             filter_view::show(ui, t, acts);
         }

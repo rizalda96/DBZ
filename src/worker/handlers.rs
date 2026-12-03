@@ -1,11 +1,11 @@
 //! Turns one request into one reply.
 
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use super::ai_reads::ai_read;
 use super::protocol::{PageQuery, Purpose, Req, Resp, TablePage};
 use crate::db::{DbError, Driver};
-use crate::domain::{first_cell, ConnConfig, ResultSet};
+use crate::domain::{first_cell, ConnConfig, ResultSet, ScriptRun, StatementRun};
 use crate::sql::{column_values, filtered_select, Explain};
 use crate::transfer;
 
@@ -67,6 +67,11 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
             let result = exec(d, &db, &stmts, &purpose);
             Resp::Exec { tab, db, result, purpose }
         }
+        Req::DbChoices => Resp::DbChoices(d.db_choices()),
+        Req::CreateDatabase { name, script } => {
+            let result = exec_all(d, "", &script.server).and_then(|n| Ok(n + exec_all(d, &name, &script.inside)?));
+            Resp::Exec { tab: 0, db: String::new(), result, purpose: Purpose::Other("database".into()) }
+        }
         Req::Export { db, opts } => Resp::Task(transfer::export(d, &db, &opts)),
         Req::Import { db, opts } => Resp::Task(transfer::import(d, &db, &opts)),
         Req::Dump { db, path, data } => Resp::Task(transfer::dump(d, cfg, &db, &path, data)),
@@ -86,38 +91,55 @@ fn version(d: &mut dyn Driver, cfg: &ConnConfig) -> String {
 /// Runs an editor script in `db`, with unqualified names resolving in `schema` first
 /// (when the server has schemas and one is chosen); with `explain`, gets the plans instead.
 fn run_script(d: &mut dyn Driver, tab: u64, (db, schema): (&str, &str), (sql, explain): (&str, bool)) -> Resp {
-    let start = Instant::now();
+    let (started, start) = (SystemTime::now(), Instant::now());
     let dialect = d.dialect();
     let use_schema = dialect.use_schema(schema);
-    if let Some(set) = &use_schema {
-        if let Err(e) = d.query(db, set) {
-            return Resp::Query { tab, results: vec![], error: Some((set.clone(), e)), elapsed: start.elapsed() };
-        }
-    }
-    let (results, error) = if explain { explain_statements(d, db, sql) } else { run_statements(d, db, sql) };
+    let ran = match use_schema.as_deref().map(|set| (set, d.query(db, set))) {
+        Some((set, Err(e))) => Ran::stopped_at(set, e, start.elapsed()),
+        _ if explain => explain_statements(d, db, sql),
+        _ => run_statements(d, db, sql),
+    };
     if let (Some(_), Some(reset)) = (&use_schema, dialect.reset_schema()) {
         // The script already has its answer. A reset can only fail inside a
         // transaction the script left aborted, and the user sees that on the next run.
         let _ = d.query(db, reset);
     }
-    Resp::Query { tab, results, error, elapsed: start.elapsed() }
+    let run = ScriptRun { statements: ran.runs, started, elapsed: start.elapsed() };
+    Resp::Query { tab, results: ran.sets, error: ran.error, run }
+}
+
+/// What running a script's statements gave: every result set, the statement that
+/// failed (the run stops there) and how each statement went.
+#[derive(Default)]
+pub(super) struct Ran {
+    pub sets: Vec<ResultSet>,
+    pub error: Option<(String, DbError)>,
+    pub runs: Vec<StatementRun>,
+}
+
+impl Ran {
+    /// Nothing ran: `stmt` failed first.
+    fn stopped_at(stmt: &str, e: DbError, elapsed: Duration) -> Self {
+        Ran { sets: vec![], runs: vec![StatementRun::failed(stmt, e.to_string(), elapsed)], error: Some((stmt.to_string(), e)) }
+    }
 }
 
 /// Runs each statement (or batch) of a script, stopping at the first error.
-fn run_statements(d: &mut dyn Driver, db: &str, sql: &str) -> (Vec<ResultSet>, Option<(String, DbError)>) {
+fn run_statements(d: &mut dyn Driver, db: &str, sql: &str) -> Ran {
     let pieces = d.dialect().split_script(sql);
     run_pieces(d, db, pieces)
 }
 
 /// The plans of a script's statements, in the server's own way of asking for them.
-pub(super) fn explain_statements(d: &mut dyn Driver, db: &str, sql: &str) -> (Vec<ResultSet>, Option<(String, DbError)>) {
+pub(super) fn explain_statements(d: &mut dyn Driver, db: &str, sql: &str) -> Ran {
     let dialect = d.dialect();
     let (on, off) = match dialect.explain() {
         Explain::Prefix(p) => return run_pieces(d, db, dialect.split_script(sql).into_iter().map(|s| format!("{}{}", p, s)).collect()),
         Explain::Session { on, off } => (on, off),
     };
+    let start = Instant::now();
     if let Err(e) = d.query(db, on) {
-        return (vec![], Some((on.to_string(), e)));
+        return Ran::stopped_at(on, e, start.elapsed());
     }
     let out = run_statements(d, db, sql);
     // Plans stay on for the session until this runs, so it runs even after an error;
@@ -126,15 +148,25 @@ pub(super) fn explain_statements(d: &mut dyn Driver, db: &str, sql: &str) -> (Ve
     out
 }
 
-fn run_pieces(d: &mut dyn Driver, db: &str, pieces: Vec<String>) -> (Vec<ResultSet>, Option<(String, DbError)>) {
-    let mut results = vec![];
+fn run_pieces(d: &mut dyn Driver, db: &str, pieces: Vec<String>) -> Ran {
+    let mut ran = Ran::default();
     for stmt in pieces {
-        match d.query(db, &stmt) {
-            Ok(sets) => results.extend(label_sets(sets, &stmt)),
-            Err(e) => return (results, Some((stmt, e))),
+        let start = Instant::now();
+        let result = d.query(db, &stmt);
+        let elapsed = start.elapsed();
+        match result {
+            Ok(sets) => {
+                ran.runs.push(StatementRun::done(&stmt, &sets, elapsed));
+                ran.sets.extend(label_sets(sets, &stmt));
+            }
+            Err(e) => {
+                ran.runs.push(StatementRun::failed(&stmt, e.to_string(), elapsed));
+                ran.error = Some((stmt, e));
+                return ran;
+            }
         }
     }
-    (results, None)
+    ran
 }
 
 /// Tags every set with its statement; a statement with no sets still gets one.

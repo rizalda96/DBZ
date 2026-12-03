@@ -19,6 +19,7 @@ mod matview_actions;
 mod multi_select;
 mod view_actions;
 mod persistence;
+mod recovery;
 mod replies;
 mod routine_actions;
 mod screenshot;
@@ -29,8 +30,9 @@ mod tabs;
 pub use actions::{Act, Confirm, FolderRef, ObjRef};
 pub use ai_state::{AiBusy, AiChat, ChatItem, ModelList};
 pub use multi_select::Pick;
-pub use dialog_state::{ConnDialog, Dialog, DialogState, RunningTask};
-pub use state::{ConnState, ConnStatus, DbState, ObjMode, PaneState, Sel, Workspace};
+pub use recovery::RecoveryEntry;
+pub use dialog_state::{ConnDialog, Dialog, DialogState, NewDbDialog, RunningTask};
+pub use state::{ConnState, ConnStatus, DbState, ObjMode, PaneState, Section, Sel, Workspace};
 pub use tabs::Tab;
 
 use std::collections::HashMap;
@@ -44,6 +46,7 @@ use crate::ui::style::setup_style;
 use crate::worker::{Reply, ReplyTo, Req};
 use ai_actions::AiRuntime;
 use persistence::{Settings, Store};
+use recovery::Autosave;
 use screenshot::Screenshot;
 
 /// Channels and shared resources for talking to workers.
@@ -73,6 +76,7 @@ pub struct Dbz {
     status: String,
     ids: Ids,
     shot: Option<Screenshot>,
+    autosave: Autosave,
     /// When the splash screen started; None once it is gone (and in screenshot runs).
     splash: Option<Instant>,
 }
@@ -88,7 +92,8 @@ impl Dbz {
         let cfgs: Vec<ConnConfig> = store.load_connections();
         let next_conn = cfgs.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let (tx, rx) = std::sync::mpsc::channel();
-        Dbz {
+        let recovery = store.load_recovery();
+        let mut app = Dbz {
             ws: Workspace { conns: cfgs.into_iter().map(ConnState::new).collect(), sel: Sel::default(), tabs: vec![], active: 0, mode: ObjMode::Tables, ddl_cache: HashMap::new() },
             panes: PaneState::default(),
             dialogs: DialogState::default(),
@@ -101,7 +106,10 @@ impl Dbz {
             ids: Ids { next_conn, next_tab: 1, query_counter: 0 },
             splash: screenshot.is_none().then(Instant::now),
             shot: screenshot.map(Screenshot::new),
-        }
+            autosave: Autosave::new(recovery.clone()),
+        };
+        app.offer_recovery(&recovery);
+        app
     }
 
     fn ctx(&self) -> &egui::Context {

@@ -8,7 +8,7 @@ use crate::domain::DbKind;
 use crate::ui::theme::ThemePref;
 use crate::ui::widgets::{menu_config, menu_item, menu_style};
 
-const SHORTCUTS_HELP: &str = "Ctrl+Q — New query\nCtrl+R or F9 — Run query (or just the selected text)\nCtrl+S — Save (query, data changes, table design)\nCtrl+Space — SQL suggestions (they also open while typing; Enter or Tab inserts)\nCtrl+W — Close tab\nF5 — Refresh\nCtrl+Shift+A — AI Assistant\nCtrl+Shift+I — Information pane\nShift+click / Ctrl+click / Ctrl+A — Pick several objects in the list\nEnter or F2 — Edit the selected cell\nArrow keys — Move between cells\nCtrl+C — Copy the selected cell";
+const SHORTCUTS_HELP: &str = "Ctrl+Q — New query\nCtrl+R or F9 — Run query (or just the selected text)\nCtrl+S — Save (query, data changes, table design)\nCtrl+Space — SQL suggestions (they also open while typing; Enter or Tab inserts)\nCtrl+/ — Comment or uncomment the selected lines in the SQL editor\nCtrl+W — Close tab\nF5 — Refresh\nCtrl+Shift+A — AI Assistant\nCtrl+Shift+I — Information pane\nShift+click / Ctrl+click / Ctrl+A — Pick several objects in the list\nEnter or F2 — Edit the selected cell\nArrow keys — Move between cells\nCtrl+C — Copy the selected cell";
 const VIEW_MODES: [ObjMode; 6] = [ObjMode::Tables, ObjMode::Views, ObjMode::Functions, ObjMode::Users, ObjMode::Queries, ObjMode::Backups];
 
 pub fn menu_bar(ui: &mut Ui, ws: &Workspace, panes: &mut PaneState, theme: ThemePref, acts: &mut Vec<Act>) {
@@ -127,7 +127,7 @@ fn window_menu(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
     }
     ui.separator();
     if ui.button("Close All Tabs").clicked() {
-        acts.extend((1..=ws.tabs.len()).rev().map(Act::CloseTab));
+        acts.push(Act::CloseTabs(ws.tabs.iter().map(|t| t.id()).collect()));
         ui.close();
     }
 }

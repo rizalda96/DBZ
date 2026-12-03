@@ -1,43 +1,63 @@
-//! Data tab bottom bar: add/delete/apply/discard/refresh, last SQL and paging.
+//! Data tab bottom bar. Top row: add/delete/apply/discard/refresh, then paging and the
+//! page size on the right. Bottom row: the last SQL, the record counter and when the
+//! rows were last refreshed.
 
-use eframe::egui::{self, RichText, Stroke, Ui};
+use std::time::Duration;
 
+use eframe::egui::{self, vec2, Align, Layout, RichText, Stroke, Ui};
+
+use super::state::PAGE_SIZES;
 use super::{reload, DataTab};
 use crate::app::Act;
 use crate::ui::icons::Icon;
 use crate::ui::theme::pal;
-use crate::ui::widgets::{tool_btn, toolbar_frame};
+use crate::ui::widgets::{icon_btn, menu_style, toolbar_frame};
 use crate::worker::{Purpose, Req};
 
+const HEIGHT: f32 = 54.0;
+const BUTTON_ROW: f32 = 26.0;
+const STATUS_ROW: f32 = 18.0;
+const PAGE_BOX_WIDTH: f32 = 34.0;
+/// How often "Last Refresh" is redrawn while nothing else happens.
+const REFRESH_TICK: Duration = Duration::from_secs(30);
+
 pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, save_key: bool, acts: &mut Vec<Act>) {
-    egui::Panel::bottom(("dbar", t.id)).exact_size(30.0).frame(toolbar_frame().stroke(Stroke::new(1.0, pal().border))).show(ui, |ui| {
-        ui.horizontal_centered(|ui| {
-            ui.spacing_mut().item_spacing.x = 1.0;
+    egui::Panel::bottom(("dbar", t.id)).exact_size(HEIGHT).frame(toolbar_frame().stroke(Stroke::new(1.0, pal().border))).show(ui, |ui| {
+        ui.spacing_mut().item_spacing = vec2(1.0, 2.0);
+        row(ui, BUTTON_ROW, |ui| {
             record_buttons(ui, t, editable, save_key, acts);
-            ui.add_space(10.0);
-            ui.add(egui::Label::new(RichText::new(&t.last_sql).monospace().size(11.5).color(pal().muted)).truncate());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| paging(ui, t, acts));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| paging(ui, t, acts));
         });
+        row(ui, STATUS_ROW, |ui| status(ui, t));
     });
+    if t.refreshed.is_some() {
+        ui.ctx().request_repaint_after(REFRESH_TICK);
+    }
+}
+
+/// A full-width row `height` tall, its items centered on it.
+fn row(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::left_to_right(Align::Center), add);
 }
 
 fn record_buttons(ui: &mut Ui, t: &mut DataTab, editable: bool, save_key: bool, acts: &mut Vec<Act>) {
-    if tool_btn(ui, Some(Icon::Add), "", editable).on_hover_text("Add record").clicked() {
+    if icon_btn(ui, Icon::Add, "Add record", editable).clicked() {
         t.add_row();
     }
-    let delete = tool_btn(ui, Some(Icon::Minus), "", editable && t.sel.is_some()).on_hover_text("Delete record").clicked();
-    if let (true, Some((r, _))) = (delete, t.sel) {
-        t.delete_row(r, true);
+    let targets = t.target_rows();
+    let tip = if targets.len() > 1 { "Delete the selected records" } else { "Delete record" };
+    if icon_btn(ui, Icon::Minus, tip, editable && !targets.is_empty()).clicked() {
+        t.delete_rows(&targets, true);
     }
     let dirty = t.dirty();
-    let apply = tool_btn(ui, Some(Icon::Check), "", dirty && !t.saving).on_hover_text("Apply changes (Ctrl+S)").clicked();
+    let apply = icon_btn(ui, Icon::Check, "Apply changes (Ctrl+S)", dirty && !t.saving).clicked();
     if apply || (save_key && dirty) {
         save(t, acts);
     }
-    if tool_btn(ui, Some(Icon::Discard), "", dirty).on_hover_text("Discard changes").clicked() {
+    if icon_btn(ui, Icon::Discard, "Discard changes", dirty).clicked() {
         t.discard_changes();
     }
-    if tool_btn(ui, Some(Icon::Refresh), "", !t.loading).on_hover_text("Refresh (F5)").clicked() {
+    if icon_btn(ui, Icon::Refresh, "Refresh (F5)", !t.loading).clicked() {
         reload(t, acts);
     }
 }
@@ -52,25 +72,80 @@ fn save(t: &mut DataTab, acts: &mut Vec<Act>) {
     acts.push(Act::Send(t.cid, Req::Exec { tab: t.id, db: t.db.clone(), stmts, purpose: Purpose::SaveData }));
 }
 
-/// « ‹ page / pages › » and the record counter (laid out right to left).
+/// `|<  <  [page]  >  >|  ⚙`, laid out right to left.
 fn paging(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
+    page_size_menu(ui, t, acts);
+    ui.add_space(4.0);
     let (page, pages) = t.pages();
-    let (limit, offset) = (t.limit, t.offset);
-    let mut go = |ui: &mut Ui, label: &str, enabled: bool, offset: usize, acts: &mut Vec<Act>| {
-        if ui.add_enabled(enabled, egui::Button::new(label).small()).clicked() {
-            t.offset = offset;
+    let mut target = None;
+    if icon_btn(ui, Icon::Last, "Last page", page < pages).clicked() {
+        target = Some(pages);
+    }
+    if icon_btn(ui, Icon::Next, "Next page", page < pages).clicked() {
+        target = Some(page + 1);
+    }
+    if let Some(n) = page_box(ui, t, page, pages) {
+        target = Some(n);
+    }
+    if icon_btn(ui, Icon::Prev, "Previous page", page > 1).clicked() {
+        target = Some(page - 1);
+    }
+    if icon_btn(ui, Icon::First, "First page", page > 1).clicked() {
+        target = Some(1);
+    }
+    if let Some(n) = target {
+        t.go_to_page(n);
+        if t.pages().0 != page {
             reload(t, acts);
         }
-    };
-    go(ui, "»", page < pages, (pages - 1) * limit, acts);
-    go(ui, "›", page < pages, offset + limit, acts);
-    ui.label(format!(" {} / {} ", page, pages));
-    go(ui, "‹", page > 1, offset.saturating_sub(limit), acts);
-    go(ui, "«", page > 1, 0, acts);
-    ui.add_space(10.0);
-    let rec = match t.sel {
-        Some((r, _)) => format!("Record {} of {}", t.offset + r + 1, t.total_rows()),
-        None => format!("{} record(s)", t.total_rows()),
-    };
-    ui.label(RichText::new(rec).color(pal().muted));
+    }
+}
+
+/// The current page, typed over to jump: Enter goes there.
+fn page_box(ui: &mut Ui, t: &mut DataTab, page: usize, pages: usize) -> Option<usize> {
+    let id = ui.make_persistent_id(("dpage", t.id));
+    if !ui.memory(|m| m.has_focus(id)) {
+        t.page_text = page.to_string();
+    }
+    let edit = egui::TextEdit::singleline(&mut t.page_text).id(id).desired_width(PAGE_BOX_WIDTH).align(egui::Align2::CENTER_CENTER);
+    let resp = ui.add(edit).on_hover_text(format!("Page {} of {}. Type a page and press Enter", page, pages));
+    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if enter {
+        t.page_text.trim().parse().ok()
+    } else {
+        None
+    }
+}
+
+/// The gear: how many records a page shows.
+fn page_size_menu(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
+    let resp = icon_btn(ui, Icon::Settings, "Records per page", true);
+    egui::Popup::menu(&resp).style(menu_style).show(|ui| {
+        ui.label(RichText::new("Records per page").color(pal().text_dim));
+        for n in PAGE_SIZES {
+            if ui.selectable_label(t.limit == n, n.to_string()).clicked() {
+                if t.limit != n {
+                    t.set_page_size(n);
+                    reload(t, acts);
+                }
+                ui.close();
+            }
+        }
+    });
+}
+
+/// The last SQL on the left; the record counter and the refresh time on the right.
+fn status(ui: &mut Ui, t: &DataTab) {
+    let small = |text: String| RichText::new(text).size(11.5).color(pal().muted);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.add_space(4.0);
+        ui.label(small(t.refresh_text()));
+        ui.add_space(24.0);
+        ui.label(small(t.record_text()));
+        ui.add_space(24.0);
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(small(t.last_sql.clone()).monospace()).truncate());
+        });
+    });
 }

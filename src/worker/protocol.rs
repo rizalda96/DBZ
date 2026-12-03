@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use crate::db::DbError;
-use crate::domain::{DbRead, FieldDef, IndexChoices, ResultSet, RoutineInfo, TableInfo, TableParts};
+use crate::domain::{DbChoices, DbRead, ScriptRun, FieldDef, IndexChoices, ResultSet, RoutineInfo, TableInfo, TableParts};
+use crate::sql::DbScript;
 use crate::transfer::{ArchivePart, ExportOptions, ImportOptions};
 
 /// Rows of one page of a table, plus how it was fetched.
@@ -40,6 +41,10 @@ pub enum Req {
     /// Different values of one column, for the filter's value dialog.
     ColumnValues { tab: u64, db: String, table: String, column: String },
     Exec { tab: u64, db: String, stmts: Vec<String>, purpose: Purpose },
+    /// What the New Database window offers in its drop-downs.
+    DbChoices,
+    /// Makes database `name`: the script's server part, then its part inside `name`.
+    CreateDatabase { name: String, script: DbScript },
     Export { db: String, opts: ExportOptions },
     Import { db: String, opts: ImportOptions },
     Dump { db: String, path: String, data: bool },
@@ -97,10 +102,12 @@ pub enum Resp {
     Ddl { db: String, table: String, result: Result<String, DbError> },
     ViewSource { db: String, view: String, result: Result<String, DbError> },
     RoutineSource { db: String, name: String, result: Result<String, DbError> },
-    Query { tab: u64, results: Vec<ResultSet>, error: Option<(String, DbError)>, elapsed: Duration },
+    /// `run` says how each statement went, for the Summary tab.
+    Query { tab: u64, results: Vec<ResultSet>, error: Option<(String, DbError)>, run: ScriptRun },
     TableData { tab: u64, result: Result<TablePage, DbError>, sql: String, elapsed: Duration },
     ColumnValues { tab: u64, column: String, result: Result<Vec<String>, DbError> },
     Exec { tab: u64, db: String, result: Result<u64, DbError>, purpose: Purpose },
+    DbChoices(Result<DbChoices, DbError>),
     Task(Result<String, DbError>),
     Users(Result<ResultSet, DbError>),
     /// The tool's answer as text for the AI.

@@ -56,10 +56,10 @@ fn capped(d: &mut dyn Driver, db: &str, stmt: &str) -> Result<Vec<ResultSet>, Db
 fn explain(d: &mut dyn Driver, (db, schema): (&str, &str), sql: &str) -> Result<String, DbError> {
     let stmt = check_read(d.dialect(), sql, ReadKind::Explain).map_err(DbError::Invalid)?;
     read_only_session(d, db)?;
-    let (sets, error) = in_schema(d, (db, schema), |d| explain_statements(d, db, &stmt));
-    match error {
+    let ran = in_schema(d, (db, schema), |d| explain_statements(d, db, &stmt));
+    match ran.error {
         Some((_, e)) => Err(e),
-        None => Ok(format_sets(&sets)),
+        None => Ok(format_sets(&ran.sets)),
     }
 }
 

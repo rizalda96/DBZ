@@ -33,6 +33,12 @@ pub enum Icon {
     Minus,
     MoveUp,
     MoveDown,
+    /// Paging: first, previous, next and last page.
+    First,
+    Prev,
+    Next,
+    Last,
+    Settings,
     /// The AI assistant: two sparkles.
     Ai,
 }
@@ -92,6 +98,35 @@ fn move_arrow(p: &Painter, r: Rect, up: bool) {
     p.line_segment([pos2(x, tail), pos2(x, tip)], st);
     p.line_segment([pos2(x - s * 0.28, tip + back), pos2(x, tip)], st);
     p.line_segment([pos2(x + s * 0.28, tip + back), pos2(x, tip)], st);
+}
+
+/// A plain arrow pointing left or right (paging), with a bar at its tip for first / last.
+fn page_arrow(p: &Painter, r: Rect, icon: Icon) {
+    let back = matches!(icon, Icon::First | Icon::Prev);
+    let bar = matches!(icon, Icon::First | Icon::Last);
+    let s = r.width();
+    let st = Stroke::new(s * 0.11, pal().icon_stroke);
+    let y = r.center().y;
+    // `d` points from the tip back toward the tail.
+    let (tip, tail, d) = if back { (r.left() + s * 0.26, r.right() - s * 0.14, 1.0) } else { (r.right() - s * 0.26, r.left() + s * 0.14, -1.0) };
+    p.line_segment([pos2(tail, y), pos2(tip, y)], st);
+    p.line_segment([pos2(tip + d * s * 0.26, y - s * 0.26), pos2(tip, y)], st);
+    p.line_segment([pos2(tip + d * s * 0.26, y + s * 0.26), pos2(tip, y)], st);
+    if bar {
+        let x = tip - d * s * 0.14;
+        p.line_segment([pos2(x, y - s * 0.3), pos2(x, y + s * 0.3)], st);
+    }
+}
+
+/// A cog: a ring with eight teeth.
+fn gear(p: &Painter, r: Rect, s: f32) {
+    let c = r.center();
+    let col = pal().icon_stroke;
+    for i in 0..8 {
+        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        p.line_segment([pos2(c.x + cos * s * 0.26, c.y + sin * s * 0.26), pos2(c.x + cos * s * 0.44, c.y + sin * s * 0.44)], Stroke::new(s * 0.14, col));
+    }
+    p.circle_stroke(c, s * 0.24, Stroke::new(s * 0.13, col));
 }
 
 pub fn paint(p: &Painter, r: Rect, icon: Icon) {
@@ -242,6 +277,8 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon) {
             p.line_segment([pos2(k.left(), k.center().y), pos2(k.right(), k.center().y)], Stroke::new(s * 0.13, RED));
         }
         Icon::MoveUp | Icon::MoveDown => move_arrow(p, r, icon == Icon::MoveUp),
+        Icon::First | Icon::Prev | Icon::Next | Icon::Last => page_arrow(p, r, icon),
+        Icon::Settings => gear(p, r, s),
         Icon::Ai => ai_mark(p, r, s),
     }
 }

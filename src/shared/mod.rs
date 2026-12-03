@@ -6,4 +6,4 @@ mod time;
 
 pub use bytes::fmt_bytes;
 pub use paths::{data_dir, default_dir, sanitize};
-pub use time::{fmt_time, now_string};
+pub use time::{fmt_local, fmt_time, now_string};

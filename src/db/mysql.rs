@@ -4,7 +4,7 @@ use mysql::prelude::Queryable;
 
 use super::driver::{number, text, Driver};
 use super::{mysql_parts, DbError};
-use crate::domain::{Cell, ConnConfig, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, SchemaName, TableInfo, TableParts};
+use crate::domain::{Cell, ConnConfig, DbChoices, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, SchemaName, TableInfo, TableParts};
 use crate::sql::{Dialect, MySqlDialect};
 
 static DIALECT: MySqlDialect = MySqlDialect;
@@ -110,6 +110,10 @@ impl Driver for MySqlDriver {
     fn index_choices(&mut self, db: &str) -> Result<IndexChoices, DbError> {
         let tables = self.rows(db, REF_TABLES_SQL)?.iter().map(|r| SchemaName { schema: text(&r[0]), name: text(&r[1]) }).collect();
         Ok(IndexChoices { tables, ..Default::default() })
+    }
+
+    fn db_choices(&mut self) -> Result<DbChoices, DbError> {
+        mysql_parts::db_choices(self)
     }
 
     fn ref_columns(&mut self, db: &str, schema: &str, table: &str) -> Result<Vec<String>, DbError> {

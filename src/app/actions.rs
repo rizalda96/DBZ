@@ -1,5 +1,6 @@
 //! Messages from the UI to the app. Widgets push these; `Dbz::do_act` handles them.
 
+use super::recovery::RecoveryEntry;
 use super::state::{ObjMode, Sel};
 use crate::domain::{AiConfig, ConnConfig, DbKind, RelationKind};
 use crate::transfer::{ArchivePart, ConnSource, ExportSource};
@@ -97,6 +98,8 @@ pub enum Act {
     /// The name typed in its Save dialog.
     NameMatView(u64, String),
     OpenSqlFile,
+    /// The Recovery dialog's answer: the queries to reopen (none on Cancel).
+    Recover(Vec<RecoveryEntry>),
     // files
     Export(ObjRef),
     /// The Export wizard for some of a table's rows, or for a query result.
@@ -114,6 +117,8 @@ pub enum Act {
     // window
     Confirmed(Confirm),
     CloseTab(usize),
+    /// Closes the work tabs with these ids (Close Others / to the Right / All).
+    CloseTabs(Vec<u64>),
     Activate(usize),
     Alert(String, String),
     Status(String),
@@ -160,4 +165,5 @@ pub enum Confirm {
     RestoreArchive(u64, String, String),
     DropRoutine(ObjRef, String),
     CloseDirtyTab(usize),
+    CloseDirtyTabs(Vec<u64>),
 }

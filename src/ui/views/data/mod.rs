@@ -3,8 +3,14 @@
 mod cell_menu;
 mod filter_state;
 mod filter_view;
+mod find_bar;
+mod find_state;
 mod footer;
+#[cfg(test)]
+mod find_tests;
 mod grid;
+mod row_gutter;
+mod row_pick;
 mod state;
 mod toolbar;
 mod value_dialog;

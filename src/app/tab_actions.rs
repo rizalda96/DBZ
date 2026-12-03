@@ -181,4 +181,22 @@ impl Dbz {
         }
         self.ws.active = self.ws.active.min(self.ws.tabs.len());
     }
+
+    /// Closes the tabs with these ids, asking once when any has unsaved work.
+    pub(super) fn ask_close_tabs(&mut self, ids: Vec<u64>) {
+        let dirty = self.ws.tabs.iter().filter(|t| ids.contains(&t.id()) && t.has_unsaved()).count();
+        if dirty == 0 {
+            return self.close_tabs(&ids);
+        }
+        let msg = format!("{} tab(s) have unsaved changes. Close them anyway?", dirty);
+        self.confirm("Close Tabs", msg, Confirm::CloseDirtyTabs(ids));
+    }
+
+    /// The active tab stays active if it is kept; otherwise the last tab left is.
+    pub(super) fn close_tabs(&mut self, ids: &[u64]) {
+        let active = self.ws.active.checked_sub(1).and_then(|k| self.ws.tabs.get(k)).map(|t| t.id());
+        self.ws.tabs.retain(|t| !ids.contains(&t.id()));
+        let kept = active.and_then(|id| self.ws.tabs.iter().position(|t| t.id() == id));
+        self.ws.active = kept.map_or(self.ws.tabs.len(), |k| k + 1);
+    }
 }

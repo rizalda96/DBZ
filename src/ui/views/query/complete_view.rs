@@ -7,6 +7,7 @@ use super::{CompletePopup, QueryTab};
 use crate::app::Act;
 use crate::sql::{complete, insert_completion, typed_at, Catalog, Completion};
 use crate::ui::theme::pal;
+use crate::ui::widgets::CodeEditorOutput;
 
 const WIDTH: f32 = 380.0;
 const ROW_HEIGHT: f32 = 22.0;
@@ -43,7 +44,8 @@ pub(super) fn take_keys(ui: &Ui, t: &QueryTab) -> Keys {
 
 /// After the editor ran: moves the choice, inserts it, or refreshes the list for the
 /// word at the cursor.
-pub(super) fn after_edit(ui: &Ui, t: &mut QueryTab, out: &egui::text_edit::TextEditOutput, keys: &Keys, (cat, acts): (&Catalog, &mut Vec<Act>)) {
+pub(super) fn after_edit(ui: &Ui, t: &mut QueryTab, ce: &CodeEditorOutput, keys: &Keys, (cat, acts): (&Catalog, &mut Vec<Act>)) {
+    let out = &ce.edit;
     let resp = &out.response.response;
     let Some(cursor) = out.cursor_range.map(|r| r.primary.index.0) else { return };
     if keys.close {
@@ -53,7 +55,7 @@ pub(super) fn after_edit(ui: &Ui, t: &mut QueryTab, out: &egui::text_edit::TextE
     if let Some(p) = t.complete.as_mut() {
         p.step(keys.down, keys.up);
     }
-    let clicked = t.complete.as_ref().and_then(|p| popup(ui, out, t.id, p));
+    let clicked = t.complete.as_ref().and_then(|p| popup(ui, ce, t.id, p));
     let chosen = clicked.or(t.complete.as_ref().filter(|_| keys.accept).map(|p| p.selected));
     if let Some(i) = chosen {
         accept(ui, t, out, i);
@@ -100,9 +102,9 @@ fn accept(ui: &Ui, t: &mut QueryTab, out: &egui::text_edit::TextEditOutput, i: u
 }
 
 /// Draws the list under the typed word; returns the row pressed.
-fn popup(ui: &Ui, out: &egui::text_edit::TextEditOutput, tab: u64, p: &CompletePopup) -> Option<usize> {
-    let word = out.galley.pos_from_cursor(egui::text::CCursor::new(p.start));
-    let pos = out.galley_pos + word.left_bottom().to_vec2() + vec2(0.0, 2.0);
+fn popup(ui: &Ui, ce: &CodeEditorOutput, tab: u64, p: &CompletePopup) -> Option<usize> {
+    let word = ce.edit.galley.pos_from_cursor(egui::text::CCursor::new(ce.visible_index(p.start)));
+    let pos = ce.edit.galley_pos + word.left_bottom().to_vec2() + vec2(0.0, 2.0);
     let area = egui::Area::new(egui::Id::unique(("sql_complete", tab))).order(egui::Order::Foreground).fixed_pos(pos);
     area.show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| {

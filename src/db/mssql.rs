@@ -15,7 +15,7 @@ use super::mssql_auth::auth_method;
 use super::mssql_cells::{cell, column_type, default_text};
 use super::mssql_parts;
 use super::DbError;
-use crate::domain::{first_cell, ConnConfig, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
+use crate::domain::{first_cell, ConnConfig, DbChoices, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
 use crate::sql::{Dialect, MssqlDialect};
 
 static DIALECT: MssqlDialect = MssqlDialect;
@@ -270,6 +270,10 @@ impl Driver for MssqlDriver {
 
     fn index_choices(&mut self, db: &str) -> Result<IndexChoices, DbError> {
         mssql_parts::index_choices(self, db)
+    }
+
+    fn db_choices(&mut self) -> Result<DbChoices, DbError> {
+        mssql_parts::db_choices(self)
     }
 
     fn ref_columns(&mut self, db: &str, schema: &str, table: &str) -> Result<Vec<String>, DbError> {

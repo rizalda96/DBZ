@@ -4,7 +4,7 @@ use super::mssql::MssqlDriver;
 use super::mysql::MySqlDriver;
 use super::postgres::PgDriver;
 use super::DbError;
-use crate::domain::{Cell, ConnConfig, DbKind, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
+use crate::domain::{Cell, ConnConfig, DbChoices, DbKind, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
 use crate::sql::Dialect;
 
 /// One open connection. Implementations own their client and are used from a single
@@ -39,6 +39,11 @@ pub trait Driver: Send {
     /// Column names of a table a foreign key may reference: `table` in `schema`
     /// (PostgreSQL) or in database `schema` (MySQL); an empty `schema` means `db`'s own.
     fn ref_columns(&mut self, db: &str, schema: &str, table: &str) -> Result<Vec<String>, DbError>;
+
+    /// Owners, templates, character sets, collations, … the New Database window offers.
+    fn db_choices(&mut self) -> Result<DbChoices, DbError> {
+        Ok(DbChoices::default())
+    }
     fn users(&mut self) -> Result<ResultSet, DbError>;
     fn dialect(&self) -> &'static dyn Dialect;
 

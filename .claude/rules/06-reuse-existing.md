@@ -21,23 +21,23 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `ObjectTable { headers, rows }.show(ui, id, row, on) -> Option<TableEv>` + `ObjRow`, `RowEv` | daftar objek di tab Objects; `TableEv` = klik/drag di area kosong |
 | `tree_row(ui, TreeItem { .. })` | baris pohon koneksi |
 | `header_cell(ui)`, `cell_lines(ui, rect)`, `cell_text(ui, cell, color)`, `GRID_COLUMN_WIDTH`, `arrow(p, c, r, Arrow, color)` | bagian grid |
-| `search_combo(ui, (salt, width), value, options)` | `ComboBox` dengan daftar yang bisa dicari + entri kosong |
+| `search_combo(ui, (salt, width), value, options)`, `search_combo_iter(..)` | `ComboBox` dengan daftar yang bisa dicari + entri kosong; versi `_iter` menerima iterator `&str` (daftar terfilter tanpa menyalin tiap frame) |
 | `sql_preview(ui, statements, empty)` | halaman "SQL Preview" designer (read-only, berwarna) |
 | `search_list(ui, id, current, options)`, `multi_search_list(ui, id, chosen, options)`, `forget_search(ui, id)` | isi dropdown yang bisa dicari, satu pilihan atau centang banyak (pakai di `Popup`/`ComboBox` dengan `CloseOnClickOutside`) |
 | `sql_layouter` | pewarnaan sintaks SQL untuk `TextEdit::layouter` |
-| `code_editor(ui, salt, text, min_lines)` | editor SQL bernomor baris + pewarnaan (query editor, definisi trigger); pemanggil membungkusnya dengan `ScrollArea` |
+| `code_editor(ui, salt, text, min_lines) -> CodeEditorOutput` | editor SQL bernomor baris + pewarnaan + fold (kurung / komentar blok multi-baris, klik ⊟/⊞ di gutter); `edit.cursor_range` dalam posisi teks penuh, `visible_index(full)` untuk posisi di galley; pemanggil membungkusnya dengan `ScrollArea` |
 
 ### UI — lainnya
 | Fungsi | File | Kegunaan |
 |---|---|---|
 | `icons::paint(painter, rect, Icon)`, `icons::logo(ui, size)`, `icons::logo_texture(ctx)` | `ui/icons.rs` | semua ikon — jangan gambar ikon ad-hoc |
 | `theme::pal()`, `theme::veil(c)`, `theme::kind_color(kind)` | `ui/theme.rs` | **semua warna** UI wajib dari sini |
-| `win(title)`, `buttons(ui, ok, enabled) -> Choice`, `file_row(..)` | `ui/widgets/dialog.rs` | kerangka dialog (juga dipakai window editor di designer) |
+| `win(title)`, `buttons(ui, ok, enabled) -> Choice`, `file_row(..)`, `page_strip(ui, &mut page, labels)` | `ui/widgets/dialog.rs` | kerangka dialog (juga dipakai window editor di designer); `page_strip` = baris tab halaman dialog (New Database) |
 
 ### SQL — `crate::sql`
 | Fungsi | Kegunaan |
 |---|---|
-| `dialect_for(kind)` → `&dyn Dialect` | `quote_ident`, `literal`, `str_literal`, `create_table`, `alter_table`, `rename_table`, `create_database`, `templates()`, … |
+| `dialect_for(kind)` → `&dyn Dialect` | `quote_ident`, `literal`, `str_literal`, `create_table`, `alter_table`, `rename_table`, `create_database(&NewDatabase) -> DbScript` (statement di server + di database baru), `templates()`, … |
 | `insert_row(d, table, cols, row)`, `eq_condition(d, col, value)` | INSERT dan `col = v` / `col IS NULL` |
 | `complete(text, &Typed, &Catalog)`, `typed_at`, `insert_completion`, `Completion`/`ItemKind` | saran saat mengetik SQL (snippet, keyword, tabel, view, function, kolom); kolom dimuat lewat `Act::WantColumns` ke cache `DbState::columns` |
 | `filter_sql(d, &Filter)`, `Dialect::{as_text, like, ilike}`, `column_values(d, table, col, limit)` | filter visual tab data → WHERE (kondisi + and/or + grup kurung); nilai saran kolom (`Req::ColumnValues`) |
@@ -49,6 +49,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `RULE_EVENTS`, `ConstraintKind::Exclude` (SQL exclude/rule ada di `sql/exclude_rule.rs`, dipanggil dari `parts_sql`) | tab Excludes & Rules (PostgreSQL) |
 | `check_read(d, sql, ReadKind)`, `Dialect::{read_only_begin, cap_rows, statement_timeout}` (`CapRows`) | statement yang dijalankan AI sendiri: hanya baca (atau hanya plan), transaksi read-only, batas baris di server, timeout |
 | `parse_index_columns(text)`, `index_columns_text(d, &[IndexColumn])`, `index_column_ref(d, col)`, `SORT_ORDERS`, `NULLS_ORDERS` | teks kolom index ↔ baris `IndexColumn` (nama, sub part, collation, operator class, urutan) |
+| `fold_regions(sql) -> Vec<FoldRegion>` | bagian skrip yang bisa di-fold di editor: kurung dan komentar blok lintas baris (di luar string/komentar) |
 
 ### Data & file
 | Fungsi | File | Kegunaan |
@@ -61,6 +62,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `Driver::table_parts` | `db/driver.rs` | baca index/FK/unique/check/trigger/opsi dari server |
 | `Driver::routine_ddl`, `Dialect::routine_call`, `RoutineInfo::{is_procedure, bare_name}` | `db/driver.rs`, `sql/dialect.rs`, `domain/schema.rs` | definisi function/procedure (Design Function) dan statement pemanggilnya (Execute Function) |
 | `Driver::index_choices`, `IndexChoices::{collations_in, opclasses_for}` | `db/driver.rs`, `domain/index_choices.rs` | daftar schema, collation, operator class untuk dropdown index |
+| `Driver::db_choices` (`Req::DbChoices`), `DbChoices::{collations_for, available_extensions}`, `NewDatabase`, `MssqlDatabase::{add_file, setting, set_setting}` | `db/*_parts.rs`, `domain/database.rs` | dialog New Database: owner, template, encoding/charset, collation, tablespace, extension, compatibility level, folder default; dibuat lewat `Req::CreateDatabase` |
 | `ConnConfig::blank`, `timeout`, `for_storage` | `domain/connection.rs` | konfigurasi koneksi |
 | `SqlAuth::{ALL, label, fields}`, `Need` | `domain/sql_auth.rs` | metode autentikasi SQL Server + field login yang dipakai tiap metode |
 | `parse_csv`, `ExportFormat::exporter()`, `ExportSource::{Table, Filtered, Rows}` | `transfer/` | import/export; export seluruh tabel, sesuai filter/sort tab data, atau hasil query (`Act::ExportFrom`) |
@@ -70,6 +72,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `Req::task_label()` | `worker/protocol.rs` | request yang memunculkan jendela "Please wait" (otomatis lewat `Dbz::send`) |
 | `fmt_time`, `now_string`, `fmt_bytes`, `sanitize`, `default_dir`, `data_dir` | `shared/` | helper umum |
 | `Store::folder`, `Store::list_sql_files` | `app/persistence.rs` | folder query/backup tersimpan |
+| `Store::{load_recovery, save_recovery}`, `RecoveryEntry`, `Act::Recover` | `app/persistence.rs`, `app/recovery.rs` | `recovery.json`: query tab yang belum disimpan (ditulis tiap 2 detik + saat keluar), ditawarkan lewat dialog Recovery saat start |
 | `ai::{parse_reply, segments, format_sets, format_objects, format_table, clip, system_prompt, backend_for}` | `ai/` | protokol alat AI, potong hasil untuk AI, system prompt, pilih backend |
 | `worker::list_ai_models(cfg, work_dir, tx, ctx)`, `AiBackend::models`, `AiConfig::{current_model, set_model}` | `worker/ai_thread.rs`, `ai/`, `domain/ai.rs` | daftar model untuk pemilih model di chat AI (9router: `GET /models`; CLI: default + alias) |
 | `worker::ask_ai(AiAsk, tx, ctx)`, `Req::AiRead` | `worker/ai_thread.rs`, `worker/ai_reads.rs` | panggil AI di thread sendiri (flag cancel); alat baca AI di koneksi milik AI |

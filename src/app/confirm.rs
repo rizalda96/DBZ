@@ -37,6 +37,7 @@ impl Dbz {
                 self.exec(obj.cid, obj.db, sql, Purpose::Refresh);
             }
             Confirm::CloseDirtyTab(i) => self.close_tab(i),
+            Confirm::CloseDirtyTabs(ids) => self.close_tabs(&ids),
         }
     }
 

@@ -1,8 +1,8 @@
-//! The result panel under the editor: Message tab and one tab per result set.
+//! The result panel under the editor: Message and Summary tabs and one tab per result set.
 
 use eframe::egui::{self, RichText, Stroke, Ui};
 
-use super::QueryTab;
+use super::{summary_view, QueryTab, SUMMARY_VIEW};
 use crate::app::{Act, ObjRef};
 use crate::transfer::ExportSource;
 use crate::ui::theme::pal;
@@ -21,6 +21,8 @@ pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
             tabs_bar(ui, t, acts);
             if t.view == 0 {
                 message(ui, t);
+            } else if t.view == SUMMARY_VIEW {
+                summary_view::show(ui, t);
             } else if let Some(rs) = t.results.get(t.view - 1) {
                 let sorted = t.sorted();
                 if let Some(col) = result_grid(ui, ("qgrid", t.id, t.view), rs, &mut t.sel_cell, sorted) {
@@ -35,6 +37,9 @@ fn tabs_bar(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
         ui.horizontal(|ui| {
             if ui.selectable_label(t.view == 0, "Message").clicked() {
                 t.view = 0;
+            }
+            if ui.selectable_label(t.view == SUMMARY_VIEW, "Summary").clicked() {
+                t.view = SUMMARY_VIEW;
             }
             result_tabs(ui, t);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -65,7 +70,7 @@ fn export_button(ui: &mut Ui, t: &QueryTab, acts: &mut Vec<Act>) {
 
 fn timing(ui: &mut Ui, t: &QueryTab) {
     let Some(e) = t.elapsed else { return };
-    let records = if t.view > 0 { format!("   Records: {}", t.shown_rows()) } else { String::new() };
+    let records = if t.result_view().is_some() { format!("   Records: {}", t.shown_rows()) } else { String::new() };
     ui.label(RichText::new(format!("Query time: {:.3}s{}", e.as_secs_f64(), records)).color(pal().muted));
 }
 

@@ -7,10 +7,11 @@ use crate::domain::DbKind;
 use crate::shared::fmt_bytes;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::{kind_color, pal};
+use crate::ui::widgets::icon_btn;
 
 const PG_OWNER_PREFIX: &str = "owner: ";
 
-/// The pane's own × hides it (`panes.show_info`); View › Information Pane brings it back.
+/// The pane folds into `info_strip` with its own hide button (`panes.show_info`).
 pub fn info(ui: &mut Ui, ws: &Workspace, panes: &mut PaneState, acts: &mut Vec<Act>) {
     let table_sel = ws.sel.obj.is_some() && matches!(ws.mode, ObjMode::Tables | ObjMode::Views | ObjMode::MatViews);
     tabs(ui, panes, table_sel);
@@ -25,6 +26,16 @@ pub fn info(ui: &mut Ui, ws: &Workspace, panes: &mut PaneState, acts: &mut Vec<A
     });
 }
 
+/// The hidden pane: a narrow strip on the right whose button shows it again.
+pub fn info_strip(ui: &mut Ui, panes: &mut PaneState) {
+    ui.vertical_centered(|ui| {
+        ui.add_space(4.0);
+        if icon_btn(ui, Icon::Prev, "Show Information Pane (Ctrl+Shift+I)", true).clicked() {
+            panes.show_info = true;
+        }
+    });
+}
+
 fn tabs(ui: &mut Ui, panes: &mut PaneState, table_sel: bool) {
     egui::Frame::new().fill(pal().header_bg).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
         ui.horizontal(|ui| {
@@ -35,7 +46,7 @@ fn tabs(ui: &mut Ui, panes: &mut PaneState, table_sel: bool) {
                 panes.info_ddl = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("×").on_hover_text("Hide (Ctrl+Shift+I)").clicked() {
+                if icon_btn(ui, Icon::Last, "Hide (Ctrl+Shift+I)", true).clicked() {
                     panes.show_info = false;
                 }
             });

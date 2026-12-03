@@ -4,8 +4,9 @@ use super::mssql::MssqlDialect;
 use super::mysql::MySqlDialect;
 use super::parts::{ConstraintKind, DesignerCaps};
 use super::postgres::PgDialect;
+use super::database::DbScript;
 use super::split::split_statements;
-use crate::domain::{Cell, DbKind, FieldDef, IndexDef, RoutineInfo, TableOptions, TriggerDef};
+use crate::domain::{Cell, DbKind, FieldDef, IndexDef, NewDatabase, RoutineInfo, TableOptions, TriggerDef};
 
 /// Starter scripts offered by the "New View / Function / User" buttons.
 pub struct SqlTemplates {
@@ -49,8 +50,8 @@ pub trait Dialect: Sync {
     fn create_table(&self, table: &str, fields: &[FieldDef], comment: &str) -> Vec<String>;
     fn alter_table(&self, change: &TableChange) -> Vec<String>;
     fn rename_table(&self, table: &str, new_name: &str) -> String;
-    /// `CREATE DATABASE`, with `charset` already cleaned of quotes and spaces.
-    fn create_database(&self, name: &str, charset: &str) -> String;
+    /// What New Database runs for `db`; each server reads the fields it has.
+    fn create_database(&self, db: &NewDatabase) -> DbScript;
     fn begin_transaction(&self) -> &'static str;
     /// Starts a transaction that the server stops from writing, where it can; the AI's
     /// reads run inside one and always roll back.
@@ -90,7 +91,6 @@ pub trait Dialect: Sync {
     fn int_type(&self) -> &'static str;
     /// Column used when an import creates a new table.
     fn import_field(&self, name: &str) -> FieldDef;
-    fn default_charset(&self) -> &'static str;
     fn dump_prologue(&self) -> &'static str;
     fn dump_epilogue(&self) -> &'static str;
     fn templates(&self) -> &'static SqlTemplates;

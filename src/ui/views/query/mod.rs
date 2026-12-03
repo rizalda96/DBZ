@@ -4,10 +4,13 @@ mod complete_view;
 mod editor;
 mod results;
 mod state;
+mod summary_view;
 mod toolbar;
+#[cfg(test)]
+mod summary_tests;
 
 pub use state::QueryTab;
-use state::CompletePopup;
+use state::{CompletePopup, SUMMARY_VIEW};
 
 use eframe::egui::{self, Ui};
 

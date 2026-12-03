@@ -269,17 +269,28 @@ impl Workspace {
     }
 }
 
+/// The part of the window the mouse last pressed in; Ctrl+F searches there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Section {
+    /// The connection tree.
+    Nav,
+    /// The tabs: the object list, or the data of an open table.
+    #[default]
+    Work,
+}
+
 /// Pane settings the user changes directly in the UI.
 pub struct PaneState {
     pub obj_filter: String,
     pub tree_filter: String,
     pub show_info: bool,
     pub info_ddl: bool,
+    pub section: Section,
 }
 
 impl Default for PaneState {
     fn default() -> Self {
-        PaneState { obj_filter: String::new(), tree_filter: String::new(), show_info: true, info_ddl: false }
+        PaneState { obj_filter: String::new(), tree_filter: String::new(), show_info: true, info_ddl: false, section: Section::default() }
     }
 }
 

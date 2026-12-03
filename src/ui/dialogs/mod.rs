@@ -4,6 +4,8 @@
 mod ai_settings;
 mod conn_auth;
 mod connection;
+mod new_db;
+mod recovery;
 mod simple;
 mod wizards;
 
@@ -49,11 +51,12 @@ pub fn show(ctx: &egui::Context, st: &mut DialogState, ws: &Workspace, acts: &mu
 fn draw(ctx: &egui::Context, dialog: &mut Dialog, ws: &Workspace, acts: &mut Vec<Act>) -> Choice {
     match dialog {
         Dialog::Confirm { title, msg, .. } => simple::confirm(ctx, title, msg),
-        Dialog::NewDb { cid, name, charset } => simple::new_db(ctx, (*cid, ws.kind_of(*cid)), name, charset, acts),
+        Dialog::NewDb(d) => new_db::show(ctx, d, acts),
         Dialog::SaveQuery { tab, name } => simple::save_query(ctx, *tab, name, acts),
         Dialog::NameMatView { tab, name } => simple::name_matview(ctx, *tab, name, acts),
         Dialog::Rename { cid, db, table, new } => simple::rename(ctx, (*cid, ws.dialect_of(*cid)), (db, table), new, acts),
         Dialog::About => simple::about(ctx),
+        Dialog::Recovery(entries) => recovery::show(ctx, entries, acts),
         Dialog::AiSettings { cfg, test, testing } => ai_settings::show(ctx, cfg, test.as_ref(), *testing, acts),
         Dialog::ImportConns { source, path } => wizards::import_conns(ctx, source, path, acts),
         Dialog::Export { cid, db, opts } => wizards::export(ctx, (*cid, db), opts, acts),

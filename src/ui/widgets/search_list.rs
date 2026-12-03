@@ -79,11 +79,17 @@ fn entry_list<'o>(ui: &mut Ui, found: &[&'o str], marked: impl Fn(&str) -> bool,
 
 /// A `ComboBox` `width` points wide whose list is a [`search_list`] led by an empty
 /// entry (to clear the value); true when a value was picked.
-pub fn search_combo(ui: &mut Ui, (salt, width): (impl std::hash::Hash + std::fmt::Debug, f32), value: &mut String, options: &[String]) -> bool {
+pub fn search_combo(ui: &mut Ui, salt_width: (impl std::hash::Hash + std::fmt::Debug, f32), value: &mut String, options: &[String]) -> bool {
+    search_combo_iter(ui, salt_width, value, options.iter().map(String::as_str))
+}
+
+/// [`search_combo`] over borrowed entries, for lists filtered or drawn from other data
+/// without copying them each frame.
+pub fn search_combo_iter<'o>(ui: &mut Ui, (salt, width): (impl std::hash::Hash + std::fmt::Debug, f32), value: &mut String, options: impl IntoIterator<Item = &'o str>) -> bool {
     // Its own search text, next to the combo's id.
     let search = ui.scope_id().with(("combo_search", &salt));
     let combo = egui::ComboBox::from_id_salt(salt).selected_text(value.clone()).width(width);
-    let entries = std::iter::once("").chain(options.iter().map(String::as_str));
+    let entries = std::iter::once("").chain(options);
     let shown = combo.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| search_list(ui, search, value, entries));
     let Some(picked) = shown.inner else {
         forget_search(ui, search);

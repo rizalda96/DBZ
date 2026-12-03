@@ -8,10 +8,12 @@ use crate::domain::{AiConfig, ConnConfig};
 use crate::shared::{data_dir, fmt_time, sanitize};
 use crate::ui::theme::ThemePref;
 
+use super::recovery::RecoveryEntry;
 use super::state::SavedFile;
 
 const SETTINGS_FILE: &str = "settings.json";
 const CONNECTIONS_FILE: &str = "connections.json";
+const RECOVERY_FILE: &str = "recovery.json";
 const PREVIEW_CHARS: usize = 1200;
 
 /// Settings saved in `settings.json` next to `connections.json`.
@@ -58,6 +60,30 @@ impl Store {
     pub fn save_connections(&self, cfgs: &[ConnConfig]) -> Result<(), String> {
         let stored: Vec<ConnConfig> = cfgs.iter().map(ConnConfig::for_storage).collect();
         self.write_json(CONNECTIONS_FILE, &stored)
+    }
+
+    /// The unsaved queries the last run left behind.
+    pub fn load_recovery(&self) -> Vec<RecoveryEntry> {
+        self.read_json(RECOVERY_FILE).unwrap_or_default()
+    }
+
+    /// Replaces the recovery file (through a temporary file, so a crash mid-write
+    /// leaves the old one); with no entries it is removed.
+    pub fn save_recovery(&self, entries: &[RecoveryEntry]) -> Result<(), String> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let path = self.dir.join(RECOVERY_FILE);
+        let fail = |e: std::io::Error| format!("Could not save {}: {}", RECOVERY_FILE, e);
+        if entries.is_empty() {
+            return match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(fail(e)),
+                _ => Ok(()),
+            };
+        }
+        let text = serde_json::to_string_pretty(entries).map_err(|e| e.to_string())?;
+        let tmp = path.with_extension("json.tmp");
+        std::fs::create_dir_all(&self.dir).and_then(|_| std::fs::write(&tmp, text)).and_then(|_| std::fs::rename(&tmp, &path)).map_err(fail)
     }
 
     fn read_json<T: serde::de::DeserializeOwned>(&self, name: &str) -> Option<T> {
@@ -112,7 +138,22 @@ fn saved_file(e: &std::fs::DirEntry, preview: bool) -> SavedFile {
 
 #[cfg(test)]
 mod tests {
-    use super::known_connections;
+    use super::{known_connections, RecoveryEntry, Store, RECOVERY_FILE};
+    use crate::domain::DbKind;
+
+    #[test]
+    fn recovery_file_round_trips_and_goes_away_when_empty() {
+        let dir = std::env::temp_dir().join(format!("dbz_recovery_test_{}", std::process::id()));
+        let store = Store { dir: dir.clone(), enabled: true };
+        let e = RecoveryEntry { title: "Untitled".into(), saved_name: None, cid: 3, conn: "local".into(), kind: DbKind::PostgreSql, db: "postgres".into(), schema: "public".into(), sql: "select 1".into() };
+        store.save_recovery(std::slice::from_ref(&e)).expect("saved");
+        assert_eq!(store.load_recovery(), vec![e]);
+        store.save_recovery(&[]).expect("removed");
+        assert!(!dir.join(RECOVERY_FILE).exists() && store.load_recovery().is_empty());
+        // Removing a file that is already gone is fine.
+        store.save_recovery(&[]).expect("nothing to remove");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn old_sample_entries_are_skipped_and_the_rest_kept() {

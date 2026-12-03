@@ -3,8 +3,11 @@
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, SqlTemplates, TableChange};
 use super::diff::{diff, ColumnDiff};
 use super::parts::{ConstraintKind, DesignerCaps};
+use super::database::DbScript;
+use super::postgres_db;
 use super::postgres_parts as parts;
-use crate::domain::{FieldDef, IndexDef, RoutineInfo, TableOptions, TriggerDef};
+use super::split::{split_with, PG_RULES};
+use crate::domain::{FieldDef, IndexDef, NewDatabase, RoutineInfo, TableOptions, TriggerDef};
 
 pub struct PgDialect;
 
@@ -86,12 +89,8 @@ impl Dialect for PgDialect {
         format!("ALTER TABLE {} RENAME TO {}", self.quote_ident(table), self.quote_ident(base_name(new_name)))
     }
 
-    fn create_database(&self, name: &str, charset: &str) -> String {
-        if charset.is_empty() {
-            format!("CREATE DATABASE {}", self.quote_ident(name))
-        } else {
-            format!("CREATE DATABASE {} ENCODING '{}'", self.quote_ident(name), charset)
-        }
+    fn create_database(&self, db: &NewDatabase) -> DbScript {
+        postgres_db::create_database(db)
     }
 
     fn begin_transaction(&self) -> &'static str {
@@ -145,6 +144,11 @@ impl Dialect for PgDialect {
         Some(format!("SET search_path TO {}", path))
     }
 
+    /// Function bodies in `` / `$` quotes stay whole, and `#` is an operator.
+    fn split_script(&self, sql: &str) -> Vec<String> {
+        split_with(sql, PG_RULES)
+    }
+
     fn reset_schema(&self) -> Option<&'static str> {
         Some("RESET search_path")
     }
@@ -175,10 +179,6 @@ impl Dialect for PgDialect {
 
     fn import_field(&self, name: &str) -> FieldDef {
         FieldDef { name: name.to_string(), ty: "text".into(), ..Default::default() }
-    }
-
-    fn default_charset(&self) -> &'static str {
-        "UTF8"
     }
 
     fn dump_prologue(&self) -> &'static str {

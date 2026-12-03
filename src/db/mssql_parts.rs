@@ -1,9 +1,9 @@
 //! Reads a SQL Server table's indexes, constraints and triggers for the designer.
 //! Column lists use `FOR XML PATH` rather than STRING_AGG, which SQL Server 2016 lacks.
 
-use super::driver::{find_word, text, Driver};
+use super::driver::{find_word, number, text, Driver};
 use super::DbError;
-use crate::domain::{CheckDef, ForeignKeyDef, IndexChoices, IndexDef, Row, SchemaName, TableParts, TriggerDef, UniqueDef};
+use crate::domain::{CheckDef, DbChoices, DbCollation, ForeignKeyDef, IndexChoices, IndexDef, Row, SchemaName, TableParts, TriggerDef, UniqueDef};
 
 /// Key columns of index `{i}` of object `{o}`, as "a, b DESC" in key order.
 const INDEX_COLS: &str = "STUFF((SELECT ', ' + c.name + CASE WHEN ic.is_descending_key = 1 THEN ' DESC' ELSE '' END \
@@ -47,6 +47,19 @@ const OWNER_PRINCIPAL: &str = "-2";
 /// Tables a foreign key can reference.
 const REF_TABLES_SQL: &str = "SELECT s.name, t.name FROM sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id \
      WHERE t.is_ms_shipped = 0 ORDER BY s.name, t.name";
+
+/// Logins that can own a database.
+const LOGINS_SQL: &str = "SELECT name FROM sys.server_principals WHERE type IN ('S', 'U', 'G', 'E', 'X') AND name NOT LIKE N'##%' ORDER BY name";
+const COLLATIONS_SQL: &str = "SELECT name FROM sys.fn_helpcollations() ORDER BY name";
+/// The newest compatibility level (from the version, or master's when that is higher)
+/// and the default data and log folders (NULL before SQL Server 2012).
+const SERVER_SQL: &str = "SELECT CAST(PARSENAME(CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), 4) AS int) * 10, \
+     (SELECT compatibility_level FROM sys.databases WHERE name = N'master'), \
+     CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(512)), CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(512))";
+/// The oldest compatibility level SQL Server 2014 and later still accept.
+const OLDEST_LEVEL: u32 = 100;
+/// How many levels below its own an older server still accepts.
+const OLDER_LEVELS: u32 = 2;
 
 /// Everything but the columns; `obj` is the table's `OBJECT_ID` argument as a literal.
 pub(super) fn table_parts(d: &mut dyn Driver, db: &str, obj: &str) -> Result<TableParts, DbError> {
@@ -136,9 +149,28 @@ fn split_trigger(def: &str) -> Option<(&str, &str)> {
     Some((&def[..as_at], def[as_at + "AS".len()..].trim()))
 }
 
+/// Logins, collations, the compatibility levels and default folders, for New Database.
+pub(super) fn db_choices(d: &mut dyn Driver) -> Result<DbChoices, DbError> {
+    let names = |d: &mut dyn Driver, sql: &str| -> Result<Vec<String>, DbError> { Ok(d.rows("", sql)?.iter().map(|r| text(&r[0])).collect()) };
+    let owners = names(d, LOGINS_SQL)?;
+    let collations = names(d, COLLATIONS_SQL)?.into_iter().map(|name| DbCollation { name, charset: String::new() }).collect();
+    let server = d.rows("", SERVER_SQL)?.into_iter().next().unwrap_or_default();
+    let cell = |i: usize| server.get(i).map(text).unwrap_or_default();
+    let level = |i: usize| server.get(i).and_then(number::<u32>);
+    let newest = level(0).max(level(1)).unwrap_or(OLDEST_LEVEL);
+    Ok(DbChoices { owners, collations, compat_levels: compat_levels(newest), data_path: cell(2), log_path: cell(3), ..Default::default() })
+}
+
+/// The levels a server whose newest is `newest` accepts, newest first: down to 100 on
+/// SQL Server 2014 and later, two levels back on older ones.
+fn compat_levels(newest: u32) -> Vec<String> {
+    let oldest = if newest >= 120 { OLDEST_LEVEL } else { newest.saturating_sub(OLDER_LEVELS * 10) };
+    (oldest / 10..=newest / 10).rev().map(|l| (l * 10).to_string()).collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{fk_action, split_trigger};
+    use super::{compat_levels, fk_action, split_trigger};
 
     #[test]
     fn trigger_body_follows_the_header() {
@@ -153,5 +185,11 @@ mod tests {
     fn actions_match_the_designer_list() {
         assert_eq!(fk_action("SET_DEFAULT"), "SET DEFAULT");
         assert_eq!(fk_action("NO_ACTION"), "NO ACTION");
+    }
+
+    #[test]
+    fn compat_levels_follow_the_server() {
+        assert_eq!(compat_levels(160), ["160", "150", "140", "130", "120", "110", "100"]);
+        assert_eq!(compat_levels(110), ["110", "100", "90"]);
     }
 }

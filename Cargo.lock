@@ -972,7 +972,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "dbz"
-version = "1.0.2"
+version = "1.0.4"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -983,6 +983,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "image",
+ "libc",
  "mysql",
  "native-tls",
  "openssl",

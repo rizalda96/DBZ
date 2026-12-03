@@ -1,6 +1,7 @@
 //! Query results as plain text cells.
 
 use std::cmp::Ordering;
+use std::time::{Duration, SystemTime};
 
 /// One value; `None` is SQL NULL.
 pub type Cell = Option<String>;
@@ -14,6 +15,52 @@ pub struct ResultSet {
     /// The statement that produced this set (for the Message tab).
     pub statement: String,
     pub has_rows: bool,
+}
+
+/// How one statement of a script went, for the query tab's Summary.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StatementRun {
+    pub statement: String,
+    /// `OK`, `Affected rows: 3`, `OK, 12 row(s) returned` or the server's error.
+    pub message: String,
+    pub failed: bool,
+    pub elapsed: Duration,
+}
+
+impl StatementRun {
+    /// A statement that ran and gave `sets`.
+    pub fn done(statement: &str, sets: &[ResultSet], elapsed: Duration) -> Self {
+        let rows = sets.iter().filter(|s| s.has_rows).map(|s| s.rows.len()).sum::<usize>();
+        let affected = sets.iter().map(|s| s.affected).sum::<u64>();
+        let message = match (sets.iter().any(|s| s.has_rows), affected) {
+            (true, _) => format!("OK, {} row(s) returned", rows),
+            (false, 0) => "OK".to_string(),
+            (false, n) => format!("Affected rows: {}", n),
+        };
+        StatementRun { statement: statement.to_string(), message, failed: false, elapsed }
+    }
+
+    pub fn failed(statement: &str, error: String, elapsed: Duration) -> Self {
+        StatementRun { statement: statement.to_string(), message: error, failed: true, elapsed }
+    }
+}
+
+/// A whole script run: each statement, when it started and how long it all took.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScriptRun {
+    pub statements: Vec<StatementRun>,
+    pub started: SystemTime,
+    pub elapsed: Duration,
+}
+
+impl ScriptRun {
+    pub fn succeeded(&self) -> usize {
+        self.statements.iter().filter(|s| !s.failed).count()
+    }
+
+    pub fn errors(&self) -> usize {
+        self.statements.iter().filter(|s| s.failed).count()
+    }
 }
 
 /// First column of the first row of the first set, e.g. the answer to `SELECT COUNT(*)`.
@@ -49,7 +96,18 @@ pub fn sort_rows(rows: &mut [Row], col: usize, desc: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::{sort_rows, Row};
+    use super::{sort_rows, ResultSet, Row, StatementRun};
+    use std::time::Duration;
+
+    #[test]
+    fn statement_messages() {
+        let t = Duration::ZERO;
+        let rows = ResultSet { rows: vec![vec![None], vec![None]], has_rows: true, ..Default::default() };
+        assert_eq!(StatementRun::done("SELECT", &[rows], t).message, "OK, 2 row(s) returned");
+        assert_eq!(StatementRun::done("UPDATE", &[ResultSet { affected: 3, ..Default::default() }], t).message, "Affected rows: 3");
+        assert_eq!(StatementRun::done("CREATE", &[], t).message, "OK");
+        assert!(StatementRun::failed("x", "boom".into(), t).failed);
+    }
 
     fn rows(values: &[Option<&str>]) -> Vec<Row> {
         values.iter().enumerate().map(|(i, v)| vec![Some(i.to_string()), v.map(str::to_string)]).collect()

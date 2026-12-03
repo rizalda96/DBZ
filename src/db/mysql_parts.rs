@@ -2,7 +2,10 @@
 
 use super::driver::{text, Driver};
 use super::DbError;
-use crate::domain::{CheckDef, ForeignKeyDef, IndexDef, Row, TableOptions, TableParts, TriggerDef, UniqueDef};
+use crate::domain::{CheckDef, DbChoices, DbCollation, ForeignKeyDef, IndexDef, Row, TableOptions, TableParts, TriggerDef, UniqueDef};
+
+const CHARSETS_SQL: &str = "SELECT CHARACTER_SET_NAME FROM information_schema.CHARACTER_SETS ORDER BY 1";
+const COLLATIONS_SQL: &str = "SELECT COLLATION_NAME, CHARACTER_SET_NAME FROM information_schema.COLLATIONS ORDER BY 1";
 
 /// Plain (non-unique) indexes; unique ones are listed as unique constraints.
 const INDEXES_SQL: &str = "SELECT INDEX_NAME, COLUMN_NAME, COLLATION, SUB_PART, INDEX_TYPE, INDEX_COMMENT FROM information_schema.STATISTICS \
@@ -109,4 +112,11 @@ fn trigger_def(r: &Row) -> TriggerDef {
 fn options(r: &Row) -> TableOptions {
     let keys = ["engine", "charset", "collation", "auto_increment", "row_format"];
     keys.iter().zip(r.iter()).map(|(k, v)| (k.to_string(), text(v))).collect()
+}
+
+/// Character sets and their collations, for the New Database window.
+pub(super) fn db_choices(d: &mut dyn Driver) -> Result<DbChoices, DbError> {
+    let charsets = d.rows("", CHARSETS_SQL)?.iter().map(|r| text(&r[0])).collect();
+    let collations = d.rows("", COLLATIONS_SQL)?.iter().map(|r| DbCollation { name: text(&r[0]), charset: text(&r[1]) }).collect();
+    Ok(DbChoices { charsets, collations, ..Default::default() })
 }

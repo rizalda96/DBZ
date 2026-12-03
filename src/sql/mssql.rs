@@ -2,10 +2,12 @@
 
 use super::batches::split_batches;
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, Explain, SqlTemplates, TableChange};
+use super::database::DbScript;
 use super::mssql_alter as alter;
+use super::mssql_db;
 use super::mssql_parts as parts;
 use super::parts::{ConstraintKind, DesignerCaps};
-use crate::domain::{FieldDef, IndexDef, RoutineInfo, TableOptions, TriggerDef};
+use crate::domain::{FieldDef, IndexDef, NewDatabase, RoutineInfo, TableOptions, TriggerDef};
 
 pub struct MssqlDialect;
 
@@ -77,13 +79,8 @@ impl Dialect for MssqlDialect {
         format!("EXEC sp_rename {}, {}", self.str_literal(&self.quote_ident(table)), self.str_literal(split_name(new_name).1))
     }
 
-    /// `charset` is a collation here, e.g. `Latin1_General_100_CI_AS_SC_UTF8`.
-    fn create_database(&self, name: &str, charset: &str) -> String {
-        if charset.is_empty() {
-            format!("CREATE DATABASE {}", self.quote_ident(name))
-        } else {
-            format!("CREATE DATABASE {} COLLATE {}", self.quote_ident(name), charset)
-        }
+    fn create_database(&self, db: &NewDatabase) -> DbScript {
+        mssql_db::create_database(db)
     }
 
     fn begin_transaction(&self) -> &'static str {
@@ -133,11 +130,6 @@ impl Dialect for MssqlDialect {
 
     fn import_field(&self, name: &str) -> FieldDef {
         FieldDef { name: name.to_string(), ty: "nvarchar".into(), length: "max".into(), ..Default::default() }
-    }
-
-    /// The server's default collation is used unless one is typed in.
-    fn default_charset(&self) -> &'static str {
-        ""
     }
 
     fn dump_prologue(&self) -> &'static str {

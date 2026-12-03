@@ -3,12 +3,13 @@
 use std::time::Instant;
 
 use super::actions::Confirm;
-use crate::domain::{AiConfig, ConnConfig};
+use super::recovery::RecoveryEntry;
+use crate::domain::{AiConfig, ConnConfig, DbChoices, DbKind, NewDatabase};
 use crate::transfer::{ConnSource, ExportOptions, ImportOptions};
 
 pub enum Dialog {
     Confirm { title: String, msg: String, action: Confirm },
-    NewDb { cid: u64, name: String, charset: String },
+    NewDb(Box<NewDbDialog>),
     Export { cid: u64, db: String, opts: ExportOptions },
     Import { cid: u64, db: String, opts: ImportOptions },
     RunFile { cid: u64, db: String, path: String, cont: bool },
@@ -21,6 +22,8 @@ pub enum Dialog {
     About,
     /// AI Settings, with the outcome of its Test button.
     AiSettings { cfg: AiConfig, test: Option<Result<String, String>>, testing: bool },
+    /// Unsaved queries the last run left, each with its tick.
+    Recovery(Vec<(bool, RecoveryEntry)>),
 }
 
 /// The New / Edit Connection window.
@@ -36,6 +39,25 @@ pub struct ConnDialog {
 impl ConnDialog {
     pub fn new(editing: Option<u64>, cfg: ConnConfig) -> Self {
         ConnDialog { editing, cfg, page: 0, test: None, test_id: None }
+    }
+}
+
+/// The New Database window of connection `cid`.
+pub struct NewDbDialog {
+    pub cid: u64,
+    pub kind: DbKind,
+    pub db: NewDatabase,
+    /// What the server offers; None while it loads, the error when it couldn't be read.
+    pub choices: Option<Result<DbChoices, String>>,
+    /// The open page, an index into the pages the server kind shows.
+    pub page: usize,
+    /// The extension highlighted on the Extensions page.
+    pub ext_pick: Option<String>,
+}
+
+impl NewDbDialog {
+    pub fn new(cid: u64, kind: DbKind) -> Self {
+        NewDbDialog { cid, kind, db: NewDatabase::default(), choices: None, page: 0, ext_pick: None }
     }
 }
 

@@ -1,6 +1,8 @@
 //! Databases, folders, the object mode and the DDL cache.
 
-use super::{Confirm, Dbz, Dialog, FolderRef, ObjMode, ObjRef, Sel};
+use super::{Confirm, Dbz, Dialog, FolderRef, NewDbDialog, ObjMode, ObjRef, Sel};
+use crate::db::DbError;
+use crate::domain::DbChoices;
 use crate::worker::Req;
 
 impl Dbz {
@@ -66,9 +68,19 @@ impl Dbz {
         self.ws.ddl_cache.retain(|k, _| !(k.0 == cid && k.1 == db));
     }
 
+    /// Opens New Database and asks the server what it offers for the drop-downs.
     pub(super) fn new_db(&mut self, cid: u64) {
-        let charset = self.ws.dialect_of(cid).default_charset().to_string();
-        self.dialogs.dialog = Some(Dialog::NewDb { cid, name: String::new(), charset });
+        let kind = self.ws.kind_of(cid);
+        self.dialogs.dialog = Some(Dialog::NewDb(Box::new(NewDbDialog::new(cid, kind))));
+        self.send(cid, Req::DbChoices);
+    }
+
+    /// The New Database lists came back; a window closed or for another connection drops them.
+    pub(super) fn db_choices(&mut self, cid: u64, r: Result<DbChoices, DbError>) {
+        let Some(Dialog::NewDb(d)) = self.dialogs.dialog.as_mut() else { return };
+        if d.cid == cid {
+            d.choices = Some(r.map_err(|e| e.to_string()));
+        }
     }
 
     pub(super) fn drop_db(&mut self, cid: u64, db: String) {

@@ -1,7 +1,7 @@
 //! Checks across modules: the SQL the app generates from grid edits and the designer,
 //! script splitting and CSV parsing.
 
-use crate::domain::{DbKind, FieldDef};
+use crate::domain::{DbKind, FieldDef, NewDatabase};
 use crate::sql::{Dialect, MySqlDialect, PgDialect, TableChange};
 use crate::transfer::parse_csv;
 use crate::ui::views::{DataTab, RowState};
@@ -63,6 +63,39 @@ fn postgres_alter_uses_postgres_syntax() {
     new[0].not_null = true;
     let st = PgDialect.alter_table(&TableChange { table: "t", old: &old, new: &new, old_comment: "", comment: "", new_name: "t" });
     assert_eq!(st, vec!["ALTER TABLE \"t\" RENAME COLUMN \"a\" TO \"b\"", "ALTER TABLE \"t\" ALTER COLUMN \"b\" SET NOT NULL"]);
+}
+
+#[test]
+fn paging_page_size_and_record_text() {
+    let mut t = DataTab::new(1, 1, DbKind::MySql, "shop".into(), "products".into());
+    t.total = Some(250);
+    t.rows = (0..100).map(|i| RowState::loaded(vec![Some(i.to_string())])).collect();
+    t.set_page_size(100);
+    assert_eq!(t.pages(), (1, 3));
+    t.go_to_page(9);
+    assert_eq!((t.offset, t.pages().0), (200, 3));
+    t.go_to_page(0);
+    assert_eq!(t.offset, 0);
+    assert_eq!(t.record_text(), "100 records in page 1");
+    t.go_to_page(2);
+    t.sel = Some((4, 0));
+    assert_eq!(t.record_text(), "Record 105 of 250 in page 2");
+    t.set_page_size(1000);
+    assert_eq!((t.offset, t.pages()), (0, (1, 1)));
+    assert_eq!(t.refresh_text(), "Last Refresh: -");
+    t.refreshed = Some(std::time::Instant::now());
+    assert_eq!(t.refresh_text(), "Last Refresh: Now");
+}
+
+#[test]
+fn mysql_create_database_with_charset_and_collation() {
+    let mut db = NewDatabase { name: "shop".into(), ..Default::default() };
+    assert_eq!(MySqlDialect.create_database(&db).server, ["CREATE DATABASE `shop`"]);
+    db.charset = "utf8mb4".into();
+    db.collation = "utf8mb4_unicode_ci'".into();
+    let s = MySqlDialect.create_database(&db);
+    assert_eq!(s.server, ["CREATE DATABASE `shop` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"]);
+    assert!(s.inside.is_empty());
 }
 
 #[test]

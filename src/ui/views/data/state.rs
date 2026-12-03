@@ -1,14 +1,17 @@
 //! State of a table data tab: loaded rows, edits and paging. No egui here, so the
 //! edit-to-SQL logic can be tested directly.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::filter_state::ValueEdit;
+use super::find_state::FindState;
 use crate::domain::{Cell, DbKind, FieldDef, Filter, Row};
 use crate::sql::{dialect_for, eq_condition, insert_row, Dialect};
 use crate::worker::{PageQuery, Req};
 
 const PAGE_SIZE: usize = 1000;
+/// The page sizes the footer's settings offer.
+pub const PAGE_SIZES: [usize; 6] = [100, 200, 500, 1000, 5000, 10000];
 
 pub struct RowState {
     /// The row as loaded; None for a row added in the grid.
@@ -47,6 +50,8 @@ pub struct DataTab {
     pub columns: Vec<String>,
     pub rows: Vec<RowState>,
     pub sel: Option<(usize, usize)>,
+    /// Whole rows picked in the gutter: (where the pick started, where it ends).
+    pub row_pick: Option<(usize, usize)>,
     pub editing: Option<CellEdit>,
     /// The visual filter as the user builds it; `filter_applied` is its WHERE after Apply.
     pub filter: Filter,
@@ -54,6 +59,8 @@ pub struct DataTab {
     /// The open value dialog of a filter condition.
     pub value_edit: Option<ValueEdit>,
     pub show_filter: bool,
+    /// The filter's height once its bottom edge is dragged; None fits the conditions.
+    pub filter_height: Option<f32>,
     pub order: Option<(String, bool)>,
     pub limit: usize,
     pub offset: usize,
@@ -63,7 +70,13 @@ pub struct DataTab {
     pub last_sql: String,
     pub error: Option<String>,
     pub elapsed: Option<Duration>,
+    /// When the rows last came back from the server.
+    pub refreshed: Option<Instant>,
+    /// The footer's page box while it is being typed in.
+    pub page_text: String,
     pub scroll_to: Option<usize>,
+    /// The find bar (Ctrl+F) over the loaded rows.
+    pub find: FindState,
 }
 
 impl DataTab {
@@ -79,11 +92,13 @@ impl DataTab {
             columns: vec![],
             rows: vec![],
             sel: None,
+            row_pick: None,
             editing: None,
             filter: Filter::default(),
             filter_applied: String::new(),
             value_edit: None,
             show_filter: false,
+            filter_height: None,
             order: None,
             limit: PAGE_SIZE,
             offset: 0,
@@ -93,7 +108,10 @@ impl DataTab {
             last_sql: String::new(),
             error: None,
             elapsed: None,
+            refreshed: None,
+            page_text: String::new(),
             scroll_to: None,
+            find: FindState::default(),
         }
     }
 
@@ -160,6 +178,7 @@ impl DataTab {
         self.rows.push(RowState { orig: None, cur: vec![None; self.columns.len()], deleted: false });
         let r = self.rows.len() - 1;
         self.sel = Some((r, 0));
+        self.row_pick = None;
         self.scroll_to = Some(r);
     }
 
@@ -175,6 +194,7 @@ impl DataTab {
 
     pub fn discard_changes(&mut self) {
         self.editing = None;
+        self.find.invalidate();
         self.rows.retain(|r| r.orig.is_some());
         for r in &mut self.rows {
             r.deleted = false;
@@ -196,6 +216,7 @@ impl DataTab {
         let unchanged = row.cur[e.col].as_deref() == Some(e.text.as_str()) || (row.cur[e.col].is_none() && e.text.is_empty());
         if !unchanged {
             row.cur[e.col] = Some(e.text);
+            self.find.invalidate();
         }
     }
 
@@ -217,5 +238,57 @@ impl DataTab {
     pub fn pages(&self) -> (usize, usize) {
         let pages = (self.total_rows() as usize).max(1).div_ceil(self.limit);
         (self.offset / self.limit + 1, pages)
+    }
+
+    /// Moves to page `n` (from 1), kept within the pages there are; the caller reloads.
+    pub fn go_to_page(&mut self, n: usize) {
+        let (_, pages) = self.pages();
+        self.offset = (n.clamp(1, pages) - 1) * self.limit;
+    }
+
+    /// Shows `n` rows a page from the first page; the caller reloads.
+    pub fn set_page_size(&mut self, n: usize) {
+        self.limit = n.max(1);
+        self.offset = 0;
+    }
+
+    /// `Record 3 of 116 in page 1`, `3 records selected in page 1`, or the page's
+    /// row count when no row is selected.
+    pub fn record_text(&self) -> String {
+        let (page, _) = self.pages();
+        if let Some(p) = self.picked_rows().filter(|p| p.end() > p.start()) {
+            return format!("{} records selected in page {}", p.end() - p.start() + 1, page);
+        }
+        match self.sel {
+            Some((r, _)) => format!("Record {} of {} in page {}", self.offset + r + 1, self.total_rows(), page),
+            None => format!("{} records in page {}", self.rows.len(), page),
+        }
+    }
+
+    /// `Last Refresh: Now`, then how long ago.
+    pub fn refresh_text(&self) -> String {
+        format!("Last Refresh: {}", ago(self.refreshed.map(|t| t.elapsed())))
+    }
+}
+
+/// `Now` under a minute, then minutes, then hours; `-` before the first load.
+pub(super) fn ago(d: Option<Duration>) -> String {
+    match d.map(|d| d.as_secs()) {
+        None => "-".to_string(),
+        Some(s) if s < 60 => "Now".to_string(),
+        Some(s) if s < 3600 => format!("{} min ago", s / 60),
+        Some(s) => format!("{} h ago", s / 3600),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ago;
+    use std::time::Duration;
+
+    #[test]
+    fn refresh_age() {
+        let secs = |s| ago(Some(Duration::from_secs(s)));
+        assert_eq!((ago(None), secs(59), secs(125), secs(7300)), ("-".into(), "Now".into(), "2 min ago".into(), "2 h ago".into()));
     }
 }
