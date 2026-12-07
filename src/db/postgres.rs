@@ -4,6 +4,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 
+use postgres::error::SqlState;
 use postgres::SimpleQueryMessage;
 
 use super::driver::{number, text, Driver};
@@ -34,8 +35,17 @@ const COLUMNS_SQL: &str = "SELECT a.attname, format_type(a.atttypid, a.atttypmod
 const USERS_SQL: &str = "SELECT rolname AS \"Role\", rolsuper AS \"Superuser\", rolcanlogin AS \"Can login\", rolcreatedb AS \"Create DB\", rolvaliduntil AS \"Valid until\" \
     FROM pg_roles WHERE rolname NOT LIKE 'pg\\_%' ORDER BY 1";
 
+/// Always there (CREATE DATABASE copies it), so a server whose `postgres` database was
+/// dropped can still be reached through it.
+const FALLBACK_DB: &str = "template1";
+/// Databases the user may open, their own name first (libpq's default database).
+const CONNECTABLE_SQL: &str = "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn \
+    AND has_database_privilege(datname, 'CONNECT') ORDER BY datname <> current_user, datname";
+
 pub struct PgDriver {
     cfg: ConnConfig,
+    /// The database used when none is given: the connection's own, else the one found on connect.
+    default_db: String,
     clients: HashMap<String, postgres::Client>,
 }
 
@@ -48,14 +58,17 @@ fn pg_err(e: &postgres::Error) -> String {
 
 impl PgDriver {
     pub fn connect(cfg: &ConnConfig) -> Result<Self, DbError> {
-        let mut driver = PgDriver { cfg: cfg.clone(), clients: HashMap::new() };
-        let db = driver.default_db();
-        driver.client(&db)?;
-        Ok(driver)
+        let (db, client) = if cfg.initial_db.is_empty() {
+            open_default(cfg)?
+        } else {
+            (cfg.initial_db.clone(), open_client(cfg, &cfg.initial_db)?)
+        };
+        let clients = HashMap::from([(db.clone(), client)]);
+        Ok(PgDriver { cfg: cfg.clone(), default_db: db, clients })
     }
 
     fn default_db(&self) -> String {
-        if self.cfg.initial_db.is_empty() { MAINTENANCE_DB.to_string() } else { self.cfg.initial_db.clone() }
+        self.default_db.clone()
     }
 
     fn client(&mut self, db: &str) -> Result<&mut postgres::Client, DbError> {
@@ -72,7 +85,39 @@ impl PgDriver {
     }
 }
 
+/// With no database set on the connection, opens `postgres`. When that database was
+/// dropped, goes through `template1` to find another one the user can open. `template1`
+/// itself is kept only when there is none, because CREATE DATABASE fails while anyone
+/// is connected to its template.
+fn open_default(cfg: &ConnConfig) -> Result<(String, postgres::Client), DbError> {
+    let missing = match connect_db(cfg, MAINTENANCE_DB) {
+        Ok(c) => return Ok((MAINTENANCE_DB.to_string(), c)),
+        Err(e) if e.code() == Some(&SqlState::INVALID_CATALOG_NAME) => e,
+        Err(e) => return Err(DbError::Connect(pg_err(&e))),
+    };
+    let mut fallback = connect_db(cfg, FALLBACK_DB).map_err(|_| DbError::Connect(pg_err(&missing)))?;
+    let names: Vec<String> = fallback
+        .simple_query(CONNECTABLE_SQL)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| match m {
+            SimpleQueryMessage::Row(r) => r.get(0).map(str::to_string),
+            _ => None,
+        })
+        .collect();
+    for name in names {
+        if let Ok(c) = connect_db(cfg, &name) {
+            return Ok((name, c));
+        }
+    }
+    Ok((FALLBACK_DB.to_string(), fallback))
+}
+
 fn open_client(cfg: &ConnConfig, db: &str) -> Result<postgres::Client, DbError> {
+    connect_db(cfg, db).map_err(|e| DbError::Connect(pg_err(&e)))
+}
+
+fn connect_db(cfg: &ConnConfig, db: &str) -> Result<postgres::Client, postgres::Error> {
     postgres::Config::new()
         .host(&cfg.host)
         .port(cfg.port)
@@ -82,7 +127,6 @@ fn open_client(cfg: &ConnConfig, db: &str) -> Result<postgres::Client, DbError> 
         .connect_timeout(cfg.timeout())
         .application_name("DBZ")
         .connect(postgres::NoTls)
-        .map_err(|e| DbError::Connect(pg_err(&e)))
 }
 
 impl Driver for PgDriver {

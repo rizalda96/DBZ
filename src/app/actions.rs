@@ -120,6 +120,8 @@ pub enum Act {
     /// Closes the work tabs with these ids (Close Others / to the Right / All).
     CloseTabs(Vec<u64>),
     Activate(usize),
+    /// A work tab dragged from one position to another (numbered like `Activate`).
+    MoveTab(usize, usize),
     Alert(String, String),
     Status(String),
     SetTheme(ThemePref),

@@ -254,7 +254,7 @@ impl Dbz {
         let elapsed = run.elapsed;
         q.elapsed = Some(elapsed);
         q.summary = Some(run);
-        q.sel_cell = None;
+        q.grid_sel = Default::default();
         q.sort = None;
         let changed_schema = results.iter().any(|r| {
             let u = r.statement.trim_start().to_uppercase();

@@ -6,7 +6,7 @@ use super::{summary_view, QueryTab, SUMMARY_VIEW};
 use crate::app::{Act, ObjRef};
 use crate::transfer::ExportSource;
 use crate::ui::theme::pal;
-use crate::ui::widgets::result_grid;
+use crate::ui::widgets::{result_grid, Sorting};
 
 /// The name INSERT statements use when a query result is exported as SQL.
 const RESULT_TABLE: &str = "query_result";
@@ -25,7 +25,7 @@ pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
                 summary_view::show(ui, t);
             } else if let Some(rs) = t.results.get(t.view - 1) {
                 let sorted = t.sorted();
-                if let Some(col) = result_grid(ui, ("qgrid", t.id, t.view), rs, &mut t.sel_cell, sorted) {
+                if let Some(col) = result_grid(ui, ("qgrid", t.id, t.view), rs, &mut t.grid_sel, Sorting::ByHeader(sorted)) {
                     t.sort_by(col);
                 }
             }
@@ -55,7 +55,7 @@ fn result_tabs(ui: &mut Ui, t: &mut QueryTab) {
     for (n, i) in with_rows.into_iter().enumerate() {
         if ui.selectable_label(t.view == i + 1, format!("Result {}", n + 1)).clicked() {
             t.view = i + 1;
-            t.sel_cell = None;
+            t.grid_sel = Default::default();
         }
     }
 }

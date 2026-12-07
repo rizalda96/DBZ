@@ -10,16 +10,42 @@ pub enum AiBackendKind {
     ClaudeCli,
     /// An OpenAI-style `/chat/completions` URL (e.g. 9router).
     OpenAiCompat,
+    /// Google's Antigravity command line (`agy`).
+    AntigravityCli,
+    /// The OpenCode command line, version 2.
+    OpenCodeCli,
+    /// The Kiro command line (`kiro-cli`).
+    KiroCli,
 }
 
 impl AiBackendKind {
-    pub const ALL: [AiBackendKind; 2] = [AiBackendKind::ClaudeCli, AiBackendKind::OpenAiCompat];
+    /// In the order AI Settings lists them.
+    pub const ALL: [AiBackendKind; 5] = [AiBackendKind::ClaudeCli, AiBackendKind::AntigravityCli, AiBackendKind::OpenCodeCli, AiBackendKind::KiroCli, AiBackendKind::OpenAiCompat];
 
     pub fn label(self) -> &'static str {
         match self {
             AiBackendKind::ClaudeCli => "Claude CLI",
+            AiBackendKind::AntigravityCli => "Antigravity CLI",
+            AiBackendKind::OpenCodeCli => "OpenCode CLI",
+            AiBackendKind::KiroCli => "Kiro CLI",
             AiBackendKind::OpenAiCompat => "OpenAI-compatible URL",
         }
+    }
+}
+
+/// Where one CLI is and which model it uses.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CliSettings {
+    /// The executable, the folder it is in, or a bare name looked up on PATH.
+    pub path: String,
+    /// Empty = the CLI's default model.
+    pub model: String,
+}
+
+impl CliSettings {
+    fn named(path: &str) -> Self {
+        CliSettings { path: path.into(), model: String::new() }
     }
 }
 
@@ -32,6 +58,9 @@ pub struct AiConfig {
     pub cli_path: String,
     /// Empty = the CLI's default model.
     pub cli_model: String,
+    pub antigravity: CliSettings,
+    pub opencode: CliSettings,
+    pub kiro: CliSettings,
     /// Up to `/v1`, e.g. `http://localhost:20128/v1`.
     pub base_url: String,
     pub api_key: String,
@@ -39,19 +68,38 @@ pub struct AiConfig {
 }
 
 impl AiConfig {
-    /// The model the chosen backend uses; empty means the backend's default.
-    pub fn current_model(&self) -> &str {
+    /// (path, model) of the chosen CLI; None for the URL backend.
+    pub fn cli(&self) -> Option<(&String, &String)> {
         match self.backend {
-            AiBackendKind::ClaudeCli => &self.cli_model,
-            AiBackendKind::OpenAiCompat => &self.model,
+            AiBackendKind::ClaudeCli => Some((&self.cli_path, &self.cli_model)),
+            AiBackendKind::AntigravityCli => Some((&self.antigravity.path, &self.antigravity.model)),
+            AiBackendKind::OpenCodeCli => Some((&self.opencode.path, &self.opencode.model)),
+            AiBackendKind::KiroCli => Some((&self.kiro.path, &self.kiro.model)),
+            AiBackendKind::OpenAiCompat => None,
         }
     }
 
-    /// Sets the model of the chosen backend; the other backend keeps its own.
-    pub fn set_model(&mut self, model: String) {
+    /// [`AiConfig::cli`], to change.
+    pub fn cli_mut(&mut self) -> Option<(&mut String, &mut String)> {
         match self.backend {
-            AiBackendKind::ClaudeCli => self.cli_model = model,
-            AiBackendKind::OpenAiCompat => self.model = model,
+            AiBackendKind::ClaudeCli => Some((&mut self.cli_path, &mut self.cli_model)),
+            AiBackendKind::AntigravityCli => Some((&mut self.antigravity.path, &mut self.antigravity.model)),
+            AiBackendKind::OpenCodeCli => Some((&mut self.opencode.path, &mut self.opencode.model)),
+            AiBackendKind::KiroCli => Some((&mut self.kiro.path, &mut self.kiro.model)),
+            AiBackendKind::OpenAiCompat => None,
+        }
+    }
+
+    /// The model the chosen backend uses; empty means the backend's default.
+    pub fn current_model(&self) -> &str {
+        self.cli().map_or(self.model.as_str(), |(_, m)| m.as_str())
+    }
+
+    /// Sets the model of the chosen backend; the others keep their own.
+    pub fn set_model(&mut self, model: String) {
+        match self.cli_mut() {
+            Some((_, m)) => *m = model,
+            None => self.model = model,
         }
     }
 }
@@ -62,6 +110,9 @@ impl Default for AiConfig {
             backend: AiBackendKind::ClaudeCli,
             cli_path: "claude".into(),
             cli_model: String::new(),
+            antigravity: CliSettings::named("agy"),
+            opencode: CliSettings::named("opencode"),
+            kiro: CliSettings::named("kiro-cli"),
             base_url: "http://localhost:20128/v1".into(),
             api_key: String::new(),
             model: String::new(),

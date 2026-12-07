@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crate::domain::{sort_rows, ResultSet, ScriptRun};
 use crate::sql::Completion;
+use crate::ui::widgets::GridSel;
 
 /// `view` of the Summary tab.
 pub const SUMMARY_VIEW: usize = usize::MAX;
@@ -30,7 +31,8 @@ pub struct QueryTab {
     pub summary: Option<ScriptRun>,
     /// The Summary lists only the statements that failed.
     pub errors_only: bool,
-    pub sel_cell: Option<(usize, usize)>,
+    /// The selected cell, picked rows and open cell of the shown result tab.
+    pub grid_sel: GridSel,
     /// (result tab, column, descending) the rows were last sorted by; None after a run.
     pub sort: Option<(usize, usize, bool)>,
     pub dirty: bool,
@@ -89,7 +91,7 @@ impl QueryTab {
             view: 0,
             summary: None,
             errors_only: false,
-            sel_cell: None,
+            grid_sel: GridSel::default(),
             sort: None,
             dirty: false,
             selection: None,
@@ -135,7 +137,7 @@ impl QueryTab {
         let Some(set) = self.view.checked_sub(1).and_then(|i| self.results.get_mut(i)) else { return };
         sort_rows(&mut set.rows, col, desc);
         self.sort = Some((self.view, col, desc));
-        self.sel_cell = None;
+        self.grid_sel = GridSel::default();
     }
 
     /// (column, descending) of the shown result tab, when it was sorted.

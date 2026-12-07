@@ -294,6 +294,13 @@ declined.
 - **Brain:** set it in **Tools › AI Settings…**:
   - **Claude CLI:** the `claude` command line on this computer, run with all of its
     tools turned off.
+  - **Antigravity CLI:** Google's `agy` in print mode. It has no switch for its tools;
+    it refuses every tool that needs approval and works in an empty folder.
+  - **OpenCode CLI:** OpenCode 2 (`opencode run`), with every tool denied in the
+    config DBZ gives each run.
+  - **Kiro CLI:** `kiro-cli chat --no-interactive` with no tool trusted.
+  - The Antigravity, OpenCode and Kiro CLIs get text only, no pictures. **Setup Guide**
+    in AI Settings shows how to install and sign in to each one on your system.
   - **OpenAI-compatible URL:** any `/chat/completions` endpoint, for example 9router at
     `http://localhost:20128/v1`, plus a model and an optional API key.
 

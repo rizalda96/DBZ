@@ -9,7 +9,7 @@ use crate::domain::DbKind;
 use crate::shared::fmt_bytes;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::pal;
-use crate::ui::widgets::{result_grid, ObjRow, ObjectTable, RowEv, TableEv};
+use crate::ui::widgets::{result_grid, GridSel, ObjRow, ObjectTable, RowEv, Sorting, TableEv};
 
 const TABLE_HEADERS: [&str; 6] = ["Name", "Rows", "Data Length", "Engine", "Modified Date", "Comment"];
 /// For servers that keep no table dates (PostgreSQL).
@@ -93,8 +93,12 @@ fn users(ui: &mut Ui, c: &ConnState, acts: &mut Vec<Act>) {
             ui.colored_label(pal().err, format!("  {}", e));
         }
         Some(Ok(rs)) => {
-            // The Users list stays in the server's order.
-            result_grid(ui, ("users", c.cfg.id), rs, &mut None, None);
+            // The Users list stays in the server's order; what is selected in it lives
+            // between frames in egui's memory.
+            let sel_id = ui.scope_id().with(("users_sel", c.cfg.id));
+            let mut sel: GridSel = ui.data(|d| d.get_temp(sel_id)).unwrap_or_default();
+            result_grid(ui, ("users", c.cfg.id), rs, &mut sel, Sorting::None);
+            ui.data_mut(|d| d.insert_temp(sel_id, sel));
         }
     }
 }

@@ -22,7 +22,7 @@ pub trait AiBackend: Send {
 pub enum AiError {
     /// A setting is missing or can't work; says which.
     NotConfigured(String),
-    /// The CLI could not start or ended with an error.
+    /// A CLI could not start or ended with an error; the message names the CLI.
     Spawn(String),
     Http(String),
     Timeout,
@@ -34,7 +34,8 @@ impl fmt::Display for AiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             AiError::NotConfigured(m) => write!(f, "AI is not set up: {}", m),
-            AiError::Spawn(m) => write!(f, "Claude CLI failed: {}", m),
+            // Says which CLI, e.g. "Kiro CLI failed: …".
+            AiError::Spawn(m) => write!(f, "{}", m),
             AiError::Http(m) => write!(f, "AI request failed: {}", m),
             AiError::Timeout => write!(f, "The AI took longer than {} seconds and was stopped", AI_TIMEOUT.as_secs()),
             AiError::BadResponse(m) => write!(f, "Unexpected AI response: {}", m),

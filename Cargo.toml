@@ -1,6 +1,6 @@
 [package]
 name = "dbz"
-version = "1.0.6"
+version = "1.1.0"
 edition = "2021"
 description = "Desktop database manager for MySQL, MariaDB, PostgreSQL and SQL Server"
 authors = ["rizalda96"]

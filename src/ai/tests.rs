@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use super::backend::AiError;
-use super::claude_cli::{args, parse_output, parse_stream_output, program, stream_input, transcript};
+use super::claude_cli::{args, parse_output, parse_stream_output, stream_input};
+use super::cli_process::{program, transcript};
 use super::openai::{parse_models, parse_response, request_body};
 use super::prompt::{system_prompt, PromptContext};
 use super::protocol::{format_sets, parse_reply, segments, Parsed, MAX_TOTAL};
@@ -133,7 +134,7 @@ fn a_cli_folder_means_the_claude_inside_it() {
     std::fs::create_dir_all(&dir).expect("temp dir");
     let file = dir.join(if cfg!(windows) { "claude.exe" } else { "claude" });
     std::fs::write(&file, "").expect("fake cli");
-    let found = program(dir.to_str().expect("utf-8 path"));
+    let found = program(dir.to_str().expect("utf-8 path"), "claude");
     std::fs::remove_dir_all(&dir).expect("clean up");
     assert_eq!(found, file);
 }

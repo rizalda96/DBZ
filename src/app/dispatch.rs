@@ -79,6 +79,7 @@ impl Dbz {
             Act::CloseTab(i) => self.ask_close_tab(i),
             Act::CloseTabs(ids) => self.ask_close_tabs(ids),
             Act::Activate(i) => self.ws.active = i.min(self.ws.tabs.len()),
+            Act::MoveTab(from, to) => self.ws.move_tab(from, to),
             Act::Alert(t, m) => self.alert(t, m),
             Act::Status(s) => self.status = s,
             Act::SetTheme(t) => self.set_theme(t),

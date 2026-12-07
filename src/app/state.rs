@@ -230,6 +230,21 @@ impl Workspace {
         self.tabs.iter_mut().find(|t| t.id() == id)
     }
 
+    /// Moves work tab `from` to position `to` (both numbered like `active`, so the
+    /// Objects tab can't move); the active tab stays active.
+    pub fn move_tab(&mut self, from: usize, to: usize) {
+        let n = self.tabs.len();
+        if from == to || !(1..=n).contains(&from) || !(1..=n).contains(&to) {
+            return;
+        }
+        let active = self.active.checked_sub(1).and_then(|k| self.tabs.get(k)).map(|t| t.id());
+        let tab = self.tabs.remove(from - 1);
+        self.tabs.insert(to - 1, tab);
+        if let Some(id) = active {
+            self.active = self.tabs.iter().position(|t| t.id() == id).map_or(0, |k| k + 1);
+        }
+    }
+
     /// The data tab on screen, when the active tab is one.
     pub fn active_data(&self) -> Option<&DataTab> {
         match self.tabs.get(self.active.checked_sub(1)?)? {
@@ -296,8 +311,44 @@ impl Default for PaneState {
 
 #[cfg(test)]
 mod tests {
-    use super::{DbState, ObjMode};
+    use std::collections::HashMap;
+
+    use super::{DbState, ObjMode, Sel, Workspace};
+    use crate::app::Tab;
     use crate::domain::TableInfo;
+    use crate::ui::views::QueryTab;
+
+    fn ws(ids: &[u64], active: usize) -> Workspace {
+        let tabs = ids.iter().map(|&id| Tab::Query(QueryTab::new(id, 1, "db".into(), String::new()))).collect();
+        Workspace { conns: vec![], sel: Sel::default(), tabs, active, mode: ObjMode::Tables, ddl_cache: HashMap::new() }
+    }
+
+    fn order(w: &Workspace) -> Vec<u64> {
+        w.tabs.iter().map(|t| t.id()).collect()
+    }
+
+    #[test]
+    fn moved_tabs_keep_the_active_one_active() {
+        let mut w = ws(&[10, 20, 30], 1);
+        w.move_tab(1, 3);
+        assert_eq!((order(&w), w.active), (vec![20, 30, 10], 3));
+        w.move_tab(3, 1);
+        assert_eq!((order(&w), w.active), (vec![10, 20, 30], 1));
+        w.active = 2;
+        w.move_tab(3, 1);
+        assert_eq!((order(&w), w.active), (vec![30, 10, 20], 3));
+    }
+
+    #[test]
+    fn the_objects_tab_stays_first() {
+        let mut w = ws(&[10, 20], 0);
+        w.move_tab(0, 2);
+        w.move_tab(2, 0);
+        w.move_tab(1, 5);
+        assert_eq!((order(&w), w.active), (vec![10, 20], 0));
+        w.move_tab(2, 1);
+        assert_eq!((order(&w), w.active), (vec![20, 10], 0));
+    }
 
     #[test]
     fn queries_start_in_public_or_the_first_schema() {

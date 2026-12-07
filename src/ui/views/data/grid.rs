@@ -63,7 +63,7 @@ fn table(ui: &mut Ui, t: &mut DataTab, editable: bool, ev: &mut Events) -> egui:
         });
         for (i, c) in t.columns.iter().enumerate() {
             let (_, resp) = h.col(|ui| header(ui, c, keys[i], &t.order));
-            if resp.clicked() {
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Click to sort").clicked() {
                 ev.header_click = Some(i);
             }
         }
