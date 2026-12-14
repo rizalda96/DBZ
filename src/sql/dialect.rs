@@ -169,6 +169,13 @@ pub trait Dialect: Sync {
         }
     }
 
+    /// "Delete Function": drops `r` only, naming its arguments where overloads exist.
+    fn drop_routine(&self, r: &RoutineInfo) -> String {
+        let kw = if r.is_procedure() { "PROCEDURE" } else { "FUNCTION" };
+        let args = r.args.as_ref().map(|a| format!("({})", a)).unwrap_or_default();
+        format!("DROP {} {}{}", kw, self.quote_ident(&r.name), args)
+    }
+
     fn explain(&self) -> Explain {
         Explain::Prefix("EXPLAIN ")
     }
@@ -242,7 +249,32 @@ mod routine_call_tests {
     use crate::sql::{MssqlDialect, MySqlDialect, PgDialect};
 
     fn routine(name: &str, schema: &str, kind: &str, returns: &str) -> RoutineInfo {
-        RoutineInfo { name: name.into(), schema: schema.into(), kind: kind.into(), returns: returns.into() }
+        RoutineInfo { name: name.into(), schema: schema.into(), kind: kind.into(), returns: returns.into(), args: None }
+    }
+
+    fn overload(name: &str, kind: &str, args: &str) -> RoutineInfo {
+        RoutineInfo { args: Some(args.into()), ..routine(name, "public", kind, "") }
+    }
+
+    #[test]
+    fn overloads_are_told_apart_by_their_arguments() {
+        assert_eq!(overload("pgp_pub_decrypt", "FUNCTION", "bytea, bytea, text").key(), "pgp_pub_decrypt(bytea, bytea, text)");
+        assert_eq!(overload("now_utc", "FUNCTION", "").key(), "now_utc()");
+        assert_eq!(routine("add_numbers", "", "FUNCTION", "int").key(), "add_numbers");
+    }
+
+    #[test]
+    fn drops_only_the_chosen_overload() {
+        assert_eq!(PgDialect.drop_routine(&overload("hmac", "FUNCTION", "text, text, text")), "DROP FUNCTION \"hmac\"(text, text, text)");
+        assert_eq!(PgDialect.drop_routine(&overload("etl.load", "PROCEDURE", "")), "DROP PROCEDURE \"etl\".\"load\"()");
+        assert_eq!(MySqlDialect.drop_routine(&routine("load", "", "PROCEDURE", "")), "DROP PROCEDURE `load`");
+        assert_eq!(MssqlDialect.drop_routine(&routine("dbo.add_numbers", "dbo", "FUNCTION", "int")), "DROP FUNCTION [dbo].[add_numbers]");
+    }
+
+    #[test]
+    fn postgres_call_hints_the_arguments() {
+        assert_eq!(PgDialect.routine_call(&overload("hmac", "FUNCTION", "text, text, text")), "SELECT * FROM \"hmac\"(/* text, text, text */);\n");
+        assert_eq!(PgDialect.routine_call(&overload("refresh", "PROCEDURE", "")), "CALL \"refresh\"();\n");
     }
 
     #[test]

@@ -61,3 +61,20 @@ fn one_line(s: &str) -> String {
 
 /// Starting width of every column of the data and result grids; each can be resized.
 pub const GRID_COLUMN_WIDTH: f32 = 150.0;
+
+/// Drops every saved scroll position, at start-up. They belong to the last run's tabs,
+/// whose ids new tabs reuse, and a broken (NaN) one would blank a grid in every run.
+pub fn forget_scroll_positions(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.remove_by_type::<egui::scroll_area::State>());
+}
+
+/// Forgets the scroll position of the scroll area `ui` is about to show with `salt`
+/// when it isn't a number. Clamping keeps NaN as it is, so egui would place every cell
+/// at NaN and the grid would stay blank.
+pub fn heal_scroll(ui: &Ui, salt: impl std::hash::Hash + std::fmt::Debug) {
+    let id = ui.make_persistent_id(egui::IdSalt::new(&salt));
+    let broken = egui::scroll_area::State::load(ui.ctx(), id).is_some_and(|s| !s.clamped_offset().is_finite());
+    if broken {
+        ui.ctx().data_mut(|d| d.remove::<egui::scroll_area::State>(id));
+    }
+}

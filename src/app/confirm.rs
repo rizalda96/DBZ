@@ -31,9 +31,8 @@ impl Dbz {
             Confirm::DeleteBackup(obj) => self.delete_saved("backups", obj),
             Confirm::RestoreBackup(obj) => self.restore_backup(obj),
             Confirm::RestoreArchive(cid, db, path) => self.send(cid, Req::RestoreArchive { db, path }),
-            Confirm::DropRoutine(obj, kind) => {
-                let kw = if kind.eq_ignore_ascii_case("procedure") { "PROCEDURE" } else { "FUNCTION" };
-                let sql = format!("DROP {} {}", kw, self.ws.dialect_of(obj.cid).quote_ident(&obj.name));
+            Confirm::DropRoutine(obj, routine) => {
+                let sql = self.ws.dialect_of(obj.cid).drop_routine(&routine);
                 self.exec(obj.cid, obj.db, sql, Purpose::Refresh);
             }
             Confirm::CloseDirtyTab(i) => self.close_tab(i),

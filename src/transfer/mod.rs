@@ -1,5 +1,5 @@
 //! Moving data between a connection and files: export, import, SQL dumps, archive
-//! dumps and restores (through the server's tools) and running SQL files, plus taking
+//! dumps and restores (PostgreSQL's tools, SQL Server's own backups) and running SQL files, plus taking
 //! over the saved connections of other tools. Export formats are [`Exporter`] strategies picked by [`ExportFormat`].
 
 mod archive;
@@ -10,6 +10,7 @@ mod export;
 mod html;
 mod import;
 mod json;
+mod mssql_backup;
 mod run_file;
 mod xlsx;
 

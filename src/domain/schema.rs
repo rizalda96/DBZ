@@ -64,11 +64,23 @@ pub struct RoutineInfo {
     pub schema: String,
     pub kind: String,
     pub returns: String,
+    /// Argument list that tells overloads of one name apart (PostgreSQL), as
+    /// `pg_get_function_identity_arguments` gives it; None on servers without overloads.
+    pub args: Option<String>,
 }
 
 impl RoutineInfo {
     pub fn is_procedure(&self) -> bool {
         self.kind.eq_ignore_ascii_case("PROCEDURE")
+    }
+
+    /// What lists show and `ObjRef::name` holds: the name, plus "(args)" where
+    /// overloads exist, so each overload is its own object.
+    pub fn key(&self) -> String {
+        match &self.args {
+            Some(a) => format!("{}({})", self.name, a),
+            None => self.name.clone(),
+        }
     }
 
     /// The name without its "schema." prefix.

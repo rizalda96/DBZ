@@ -36,12 +36,12 @@ impl DbKind {
         }
     }
 
-    /// The server's own dump format and the client tools that write and read it;
-    /// None where SQL dumps are all there is.
-    pub fn archive_tools(self) -> Option<ArchiveTools> {
+    /// The server's own dump format; None where SQL dumps are all there is.
+    pub fn archive_format(self) -> Option<ArchiveFormat> {
         match self {
-            DbKind::PostgreSql => Some(ArchiveTools { dump: "pg_dump", restore: "pg_restore", extension: "dump" }),
-            DbKind::MySql | DbKind::MariaDb | DbKind::SqlServer => None,
+            DbKind::PostgreSql => Some(ArchiveFormat::PgCustom),
+            DbKind::SqlServer => Some(ArchiveFormat::MssqlBackup),
+            DbKind::MySql | DbKind::MariaDb => None,
         }
     }
 
@@ -54,13 +54,43 @@ impl DbKind {
     }
 }
 
-/// Programs for a server's archive dumps (e.g. PostgreSQL's custom format).
+/// A server's own dump format, which keeps every object exactly as the server has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArchiveTools {
-    pub dump: &'static str,
-    pub restore: &'static str,
+pub enum ArchiveFormat {
+    /// PostgreSQL's custom format (`.dump`), written and read by `pg_dump` and
+    /// `pg_restore` on this computer.
+    PgCustom,
+    /// A SQL Server backup (`.bak`), which the server itself makes (DBZ saves it here)
+    /// and restores from a file on its own computer.
+    MssqlBackup,
+}
+
+impl ArchiveFormat {
     /// File extension, without the dot.
-    pub extension: &'static str,
+    pub fn extension(self) -> &'static str {
+        match self {
+            ArchiveFormat::PgCustom => "dump",
+            ArchiveFormat::MssqlBackup => "bak",
+        }
+    }
+
+    /// What the menus call the file.
+    pub fn noun(self) -> &'static str {
+        match self {
+            ArchiveFormat::PgCustom => "Archive File",
+            ArchiveFormat::MssqlBackup => "Backup File (.bak)",
+        }
+    }
+
+    /// Whether it can hold the structure without the data.
+    pub fn has_structure_only(self) -> bool {
+        self == ArchiveFormat::PgCustom
+    }
+
+    /// Whether a restore reads the file on the server's computer rather than this one.
+    pub fn restores_on_server(self) -> bool {
+        self == ArchiveFormat::MssqlBackup
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

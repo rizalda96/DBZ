@@ -1,11 +1,15 @@
-//! Archive dumps in the server's own format (PostgreSQL's custom format, `.dump`) and
-//! restoring them. DBZ can't write that format itself, so it runs the server's client
-//! tools (`pg_dump`, `pg_restore`), which must be on PATH.
+//! Archive dumps in the server's own format and restoring them. PostgreSQL's custom
+//! format (`.dump`) comes from its client tools (`pg_dump`, `pg_restore`), which must be
+//! on PATH; a SQL Server backup (`.bak`) is made by the server itself (`mssql_backup`).
 
 use std::process::{Command, Stdio};
 
-use crate::db::DbError;
-use crate::domain::{ArchiveTools, ConnConfig};
+use super::mssql_backup;
+use crate::db::{DbError, Driver};
+use crate::domain::{ArchiveFormat, ConnConfig};
+
+const PG_DUMP: &str = "pg_dump";
+const PG_RESTORE: &str = "pg_restore";
 
 /// What to dump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,15 +18,34 @@ pub enum ArchivePart {
     StructureOnly,
 }
 
+/// `db` into `path` in the server's own format.
+pub fn dump_archive(d: &mut dyn Driver, cfg: &ConnConfig, db: &str, path: &str, part: ArchivePart) -> Result<String, DbError> {
+    match format_of(cfg)? {
+        ArchiveFormat::PgCustom => pg_dump(cfg, db, path, part),
+        ArchiveFormat::MssqlBackup => mssql_backup::backup(d, db, path, part),
+    }
+}
+
+/// The archive at `path` into `db`.
+pub fn restore_archive(d: &mut dyn Driver, cfg: &ConnConfig, db: &str, path: &str) -> Result<String, DbError> {
+    match format_of(cfg)? {
+        ArchiveFormat::PgCustom => pg_restore(cfg, db, path),
+        ArchiveFormat::MssqlBackup => mssql_backup::restore(d, db, path),
+    }
+}
+
+fn format_of(cfg: &ConnConfig) -> Result<ArchiveFormat, DbError> {
+    cfg.kind.archive_format().ok_or_else(|| DbError::Invalid(format!("{} has no archive dump format; use a SQL dump.", cfg.kind.label())))
+}
+
 /// `pg_dump -Fc` of `db` into `path`.
-pub fn dump_archive(cfg: &ConnConfig, db: &str, path: &str, part: ArchivePart) -> Result<String, DbError> {
-    let tools = tools(cfg)?;
+fn pg_dump(cfg: &ConnConfig, db: &str, path: &str, part: ArchivePart) -> Result<String, DbError> {
     let mut args = connection_args(cfg, db);
     args.extend(["--format=custom".to_string(), format!("--file={}", path)]);
     if part == ArchivePart::StructureOnly {
         args.push("--schema-only".into());
     }
-    if let Err(e) = run(cfg, tools.dump, &args) {
+    if let Err(e) = run(cfg, PG_DUMP, &args) {
         // pg_dump creates the file before it connects; a failed run leaves an empty or
         // cut-off archive that would only fail again on restore. If removing it fails
         // too, the dump error below is still what the user needs to see.
@@ -34,16 +57,11 @@ pub fn dump_archive(cfg: &ConnConfig, db: &str, path: &str, part: ArchivePart) -
 
 /// `pg_restore` of the archive at `path` into `db`. Objects keep the restoring user as
 /// owner, so an archive from another server restores without its roles.
-pub fn restore_archive(cfg: &ConnConfig, db: &str, path: &str) -> Result<String, DbError> {
-    let tools = tools(cfg)?;
+fn pg_restore(cfg: &ConnConfig, db: &str, path: &str) -> Result<String, DbError> {
     let mut args = connection_args(cfg, db);
     args.extend(["--no-owner".to_string(), "--".to_string(), path.to_string()]);
-    run(cfg, tools.restore, &args)?;
+    run(cfg, PG_RESTORE, &args)?;
     Ok(format!("Restored {} into {}", path, db))
-}
-
-fn tools(cfg: &ConnConfig) -> Result<ArchiveTools, DbError> {
-    cfg.kind.archive_tools().ok_or_else(|| DbError::Invalid(format!("{} has no archive dump format; use a SQL dump.", cfg.kind.label())))
 }
 
 /// Who to connect as. `--no-password` makes the tool fail instead of waiting for a
@@ -92,7 +110,7 @@ fn hide_console(_cmd: &mut Command) {}
 
 #[cfg(test)]
 mod tests {
-    use super::{connection_args, dump_archive, ArchivePart};
+    use super::{connection_args, format_of};
     use crate::domain::{ConnConfig, DbKind};
 
     #[test]
@@ -114,7 +132,7 @@ mod tests {
     #[test]
     fn servers_without_an_archive_format_say_so() {
         let cfg = ConnConfig::blank(1, DbKind::MySql);
-        let e = dump_archive(&cfg, "shop", "x.dump", ArchivePart::StructureAndData).unwrap_err();
+        let e = format_of(&cfg).unwrap_err();
         assert!(e.to_string().contains("SQL dump"), "{}", e);
     }
 }

@@ -2,7 +2,7 @@
 
 use super::recovery::RecoveryEntry;
 use super::state::{ObjMode, Sel};
-use crate::domain::{AiConfig, ConnConfig, DbKind, RelationKind};
+use crate::domain::{AiConfig, ConnConfig, DbKind, RelationKind, RoutineInfo};
 use crate::transfer::{ArchivePart, ConnSource, ExportSource};
 use crate::ui::theme::ThemePref;
 use crate::worker::Req;
@@ -106,10 +106,12 @@ pub enum Act {
     ExportFrom(ObjRef, ExportSource),
     Import(u64, String, Option<String>),
     Dump(u64, String, bool),
-    /// Dump in the server's own format (PostgreSQL `.dump`).
+    /// Dump in the server's own format (PostgreSQL `.dump`, SQL Server `.bak`).
     DumpArchive(u64, String, ArchivePart),
     /// Pick an archive dump and restore it into the database.
     RestoreArchive(u64, String),
+    /// Ask before restoring the archive at this path into the database.
+    RestoreArchiveFrom(u64, String, String),
     RunFile(u64, String),
     NewBackup(u64, String),
     RestoreBackup(ObjRef),
@@ -165,7 +167,7 @@ pub enum Confirm {
     RestoreBackup(ObjRef),
     /// (connection, database, archive file).
     RestoreArchive(u64, String, String),
-    DropRoutine(ObjRef, String),
+    DropRoutine(ObjRef, RoutineInfo),
     CloseDirtyTab(usize),
     CloseDirtyTabs(Vec<u64>),
 }

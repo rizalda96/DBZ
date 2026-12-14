@@ -38,21 +38,37 @@ impl Dbz {
 
     /// Asks where to save, then dumps the database there in the server's own format.
     pub(super) fn dump_archive(&mut self, cid: u64, db: String, part: ArchivePart) {
-        let Some(tools) = self.ws.kind_of(cid).archive_tools() else { return };
-        let ext = tools.extension;
-        let file = rfd::FileDialog::new().set_title("Dump Archive File").add_filter("Archive dump", &[ext]).set_file_name(format!("{}.{}", sanitize(&db), ext)).save_file();
+        let Some(format) = self.ws.kind_of(cid).archive_format() else { return };
+        let ext = format.extension();
+        let title = format!("Dump {}", format.noun());
+        let file = rfd::FileDialog::new().set_title(title).add_filter(format.noun(), &[ext]).set_file_name(format!("{}.{}", sanitize(&db), ext)).save_file();
         let Some(p) = file else { return };
         self.send(cid, Req::DumpArchive { db, path: p.to_string_lossy().to_string(), part });
     }
 
     /// Picks an archive dump, then asks before restoring it into `db`.
     pub(super) fn ask_restore_archive(&mut self, cid: u64, db: String) {
-        let Some(tools) = self.ws.kind_of(cid).archive_tools() else { return };
-        let file = rfd::FileDialog::new().set_title("Restore Archive File").add_filter("Archive dump", &[tools.extension, "backup"]).add_filter("All files", &["*"]).pick_file();
+        let Some(format) = self.ws.kind_of(cid).archive_format() else { return };
+        if format.restores_on_server() {
+            let path = format!("{}.{}", sanitize(&db), format.extension());
+            self.dialogs.dialog = Some(Dialog::ServerRestore { cid, db, path });
+            return;
+        }
+        let file = rfd::FileDialog::new().set_title("Restore Archive File").add_filter("Archive dump", &[format.extension(), "backup"]).add_filter("All files", &["*"]).pick_file();
         let Some(p) = file else { return };
-        let path = p.to_string_lossy().to_string();
-        let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.clone());
-        let msg = format!("Restore \"{}\" into \"{}\"? Its objects are created in this database; ones that already exist are reported as errors and left as they are.", name, db);
+        self.confirm_restore_archive(cid, db, p.to_string_lossy().to_string());
+    }
+
+    /// Asks before restoring the archive at `path` into `db`.
+    pub(super) fn confirm_restore_archive(&mut self, cid: u64, db: String, path: String) {
+        let name = std::path::Path::new(&path).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.clone());
+        let msg = match self.ws.kind_of(cid).archive_format() {
+            Some(f) if f.restores_on_server() => format!(
+                "Restore \"{}\" into \"{}\"? The whole database \"{}\" is replaced by the backup: every table, row and object in it now is lost. Everyone connected to it is disconnected first.",
+                name, db, db
+            ),
+            _ => format!("Restore \"{}\" into \"{}\"? Its objects are created in this database; ones that already exist are reported as errors and left as they are.", name, db),
+        };
         self.confirm("Restore Archive File", msg, Confirm::RestoreArchive(cid, db, path));
     }
 

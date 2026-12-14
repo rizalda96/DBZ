@@ -13,6 +13,7 @@ pub fn dump(driver: &mut dyn Driver, cfg: &ConnConfig, db: &str, path: &str, dat
     let tables = driver.tables(db)?;
     let mut out = format!("-- DBZ SQL dump\n-- Connection: {} ({})\n-- Database: {}\n-- Date: {}\n\n", cfg.name, cfg.kind.label(), db, now_string());
     out.push_str(dialect.dump_prologue());
+    out.push_str(&prelude(driver, db)?);
     let mut n_rows = 0;
     let base_tables: Vec<&TableInfo> = tables.iter().filter(|t| !t.is_view).collect();
     for t in &base_tables {
@@ -33,6 +34,22 @@ pub fn dump(driver: &mut dyn Driver, cfg: &ConnConfig, db: &str, path: &str, dat
     write_file(path, out)?;
     let records = if data { format!(" and {} record(s)", n_rows) } else { String::new() };
     Ok(format!("Dumped {} table(s){} from {} to {}", base_tables.len(), records, db, path))
+}
+
+/// What the tables need created first, as one batch; empty when there is nothing.
+fn prelude(driver: &mut dyn Driver, db: &str) -> Result<String, DbError> {
+    let stmts = driver.dump_prelude(db)?;
+    if stmts.is_empty() {
+        return Ok(String::new());
+    }
+    let mut out = format!("{RULE}-- Schemas and types
+{RULE}");
+    for s in stmts {
+        out.push_str(&s);
+        out.push_str(";\n");
+    }
+    end_batch(driver.dialect(), &mut out);
+    Ok(out)
 }
 
 fn table_structure(driver: &mut dyn Driver, db: &str, table: &str) -> Result<String, DbError> {
@@ -72,3 +89,7 @@ fn table_records(driver: &mut dyn Driver, db: &str, table: &str, out: &mut Strin
     end_batch(dialect, out);
     Ok(rs.rows.len())
 }
+
+#[cfg(test)]
+#[path = "dump_tests.rs"]
+mod tests;

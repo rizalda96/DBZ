@@ -98,7 +98,7 @@ Import CSV and TXT. Export CSV, TXT, Excel (XLSX), JSON, SQL and HTML.
 **💾 Dumps and backups**
 
 SQL dumps (structure, or structure and data), running SQL files, PostgreSQL `.dump`
-archives and restores, and one-click backups.
+archives and SQL Server `.bak` backups with their restores, and one-click backups.
 
 </td>
 <td valign="top">
@@ -278,6 +278,30 @@ your server, or a newer one.
   `sudo ln -s "$(brew --prefix libpq)/bin/pg_dump" "$(brew --prefix libpq)/bin/pg_restore" /usr/local/bin/`.
 - **Linux:** `sudo apt install postgresql-client` (Debian/Ubuntu),
   `sudo dnf install postgresql` (Fedora) or `sudo pacman -S postgresql` (Arch).
+
+### SQL Server backup files
+
+**Dump / Restore Backup File (.bak)** use SQL Server's own `BACKUP DATABASE` and
+`RESTORE DATABASE`, so every object comes back exactly as it was (user-defined types
+included) and nothing extra needs installing.
+
+- **Dump** asks where to save the file on your computer. The server writes the backup
+  in its own folder, sends it to DBZ over the connection, and deletes its copy. This
+  needs the `ADMINISTER BULK OPERATIONS` permission (sysadmins have it). With Windows
+  Authentication the server may write it in `C:\Users\Public\Documents` for a moment,
+  because it reads the file back as your Windows user.
+- The whole backup passes through DBZ's memory once, so very large databases need RAM
+  to match.
+- **Restore** into a SQL Server on your own computer: pick any `.bak`, for example
+  one you dumped from a development server. DBZ copies it to
+  `C:\Users\Public\Documents` for the server to read, then deletes the copy.
+- **Restore** into a server on another computer reads the file **on that computer**. A
+  file name alone, such as `shop.bak`, means its default backup folder; a full path
+  must be a folder its SQL Server service account may read.
+- The backup is a full, copy-only backup, so it doesn't disturb backups your server
+  already takes.
+- Restoring **replaces the whole database** (or creates it), and disconnects everyone
+  connected to it first. Restoring into another name makes a copy.
 
 ### AI assistant
 

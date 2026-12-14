@@ -9,7 +9,7 @@ use super::{reload, DataTab};
 use crate::app::Act;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::pal;
-use crate::ui::widgets::{arrow, cell_lines, cell_text, context_menu, header_cell, Arrow, GRID_COLUMN_WIDTH};
+use crate::ui::widgets::{arrow, cell_lines, cell_text, context_menu, header_cell, heal_scroll, Arrow, GRID_COLUMN_WIDTH};
 
 /// What the user did in the grid this frame, applied after drawing.
 #[derive(Default)]
@@ -22,6 +22,7 @@ struct Events {
 }
 
 pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<Act>) {
+    heal_scroll(ui, ("dgrid_h", t.id));
     keyboard(ui, t, editable);
     let mut ev = Events::default();
     // TableBuilder only scrolls vertically; wide tables need an outer horizontal scroll.

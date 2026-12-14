@@ -8,6 +8,7 @@ mod error;
 mod mssql;
 mod mssql_auth;
 mod mssql_cells;
+mod mssql_dump;
 mod mssql_parts;
 mod mysql;
 mod mysql_parts;

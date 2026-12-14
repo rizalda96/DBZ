@@ -24,12 +24,12 @@ impl Dbz {
     pub(super) fn exec_routine(&mut self, obj: ObjRef) {
         let Some(routine) = self.routine(&obj) else { return };
         let sql = self.ws.dialect_of(obj.cid).routine_call(&routine);
-        self.named_query(obj.cid, obj.db, sql, routine.name);
+        self.named_query(obj.cid, obj.db, sql, routine.key());
     }
 
     /// The function or procedure `obj` names, as the tree listed it.
     fn routine(&mut self, obj: &ObjRef) -> Option<RoutineInfo> {
-        let found = self.ws.conn(obj.cid).and_then(|c| c.db(&obj.db)).and_then(|d| d.routines.iter().find(|r| r.name == obj.name)).cloned();
+        let found = self.ws.conn(obj.cid).and_then(|c| c.db(&obj.db)).and_then(|d| d.routine(&obj.name)).cloned();
         if found.is_none() {
             self.alert("Function", format!("\"{}\" is not in the list any more. Refresh the database (F5) and try again.", obj.name));
         }

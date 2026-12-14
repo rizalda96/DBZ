@@ -13,6 +13,7 @@ use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 use super::driver::{number, text, Driver};
 use super::mssql_auth::auth_method;
 use super::mssql_cells::{cell, column_type, default_text};
+use super::mssql_dump;
 use super::mssql_parts;
 use super::DbError;
 use crate::domain::{first_cell, ConnConfig, DbChoices, FieldDef, IndexChoices, ResultSet, RoutineInfo, Row, TableInfo, TableParts};
@@ -39,16 +40,17 @@ const ROUTINES_SQL: &str = "SELECT o.name, CASE WHEN o.type IN ('P', 'PC') THEN 
     CASE WHEN o.type IN ('IF', 'TF', 'FT') THEN 'TABLE' ELSE ISNULL((SELECT TYPE_NAME(r.user_type_id) FROM sys.parameters r WHERE r.object_id = o.object_id AND r.parameter_id = 0), '') END, s.name \
     FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id \
     WHERE o.type IN ('P', 'PC', 'FN', 'IF', 'TF', 'FS', 'FT') AND o.is_ms_shipped = 0 ORDER BY CASE WHEN s.name = N'dbo' THEN 0 ELSE 1 END, s.name, o.name";
-const COLUMNS_SQL: &str = "SELECT c.name, TYPE_NAME(c.user_type_id), c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, OBJECT_DEFINITION(c.default_object_id), \
+/// A user-defined type outside dbo is named with its schema, so CREATE TABLE finds it.
+const COLUMNS_SQL: &str = "SELECT c.name, CASE WHEN ut.is_user_defined = 1 AND ut.schema_id <> 1 THEN QUOTENAME(SCHEMA_NAME(ut.schema_id)) + N'.' + QUOTENAME(ut.name) ELSE TYPE_NAME(c.user_type_id) END, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, OBJECT_DEFINITION(c.default_object_id), \
     CAST(ep.value AS nvarchar(4000)), CASE WHEN EXISTS (SELECT 1 FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id \
     WHERE i.object_id = c.object_id AND i.is_primary_key = 1 AND ic.column_id = c.column_id) THEN 1 ELSE 0 END \
-    FROM sys.columns c LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = N'MS_Description' \
+    FROM sys.columns c JOIN sys.types ut ON ut.user_type_id = c.user_type_id LEFT JOIN sys.extended_properties ep ON ep.class = 1 AND ep.major_id = c.object_id AND ep.minor_id = c.column_id AND ep.name = N'MS_Description' \
     WHERE c.object_id = OBJECT_ID({obj}) ORDER BY c.column_id";
 const TABLE_COMMENT_SQL: &str = "SELECT CAST(value AS nvarchar(4000)) FROM sys.extended_properties WHERE class = 1 AND major_id = OBJECT_ID({obj}) AND minor_id = 0 AND name = N'MS_Description'";
 const USERS_SQL: &str = "SELECT name AS [Login], type_desc AS [Type], is_disabled AS [Disabled], default_database_name AS [Default database], CONVERT(varchar(19), create_date, 120) AS [Created] \
     FROM sys.server_principals WHERE type IN ('S', 'U', 'G', 'E', 'X') AND name NOT LIKE N'##%' ORDER BY name";
 
-type Conn = Client<Compat<TcpStream>>;
+pub(super) type Conn = Client<Compat<TcpStream>>;
 
 pub struct MssqlDriver {
     rt: Runtime,
@@ -288,6 +290,15 @@ impl Driver for MssqlDriver {
         self.first_set("", USERS_SQL)
     }
 
+    fn dump_prelude(&mut self, db: &str) -> Result<Vec<String>, DbError> {
+        mssql_dump::prelude(self, db)
+    }
+
+    fn read_server_file(&mut self, path: &str) -> Result<Vec<u8>, DbError> {
+        let client = &mut self.client;
+        self.rt.block_on(mssql_dump::read_file(client, path))
+    }
+
     fn dialect(&self) -> &'static dyn Dialect {
         &DIALECT
     }
@@ -315,7 +326,7 @@ fn table_info(r: &Row) -> TableInfo {
 
 fn routine_info(r: &Row) -> RoutineInfo {
     let schema = text(&r[3]);
-    RoutineInfo { name: qualified(&schema, text(&r[0])), schema, kind: text(&r[1]), returns: text(&r[2]) }
+    RoutineInfo { name: qualified(&schema, text(&r[0])), schema, kind: text(&r[1]), returns: text(&r[2]), args: None }
 }
 
 fn field_def(r: &Row) -> FieldDef {

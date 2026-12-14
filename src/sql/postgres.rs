@@ -121,15 +121,17 @@ impl Dialect for PgDialect {
         Some(format!("SET statement_timeout = '{}s'", secs))
     }
 
-    /// `SELECT * FROM` works for functions returning one value, rows or a table.
+    /// `SELECT * FROM` works for functions returning one value, rows or a table. The
+    /// arguments go in a comment between the parentheses, as a hint to fill in.
     fn routine_call(&self, r: &RoutineInfo) -> String {
         let name = self.quote_ident(&r.name);
+        let hint = r.args.as_deref().filter(|a| !a.is_empty()).map(|a| format!("/* {} */", a)).unwrap_or_default();
         if r.is_procedure() {
-            format!("CALL {}();
-", name)
+            format!("CALL {}({});
+", name, hint)
         } else {
-            format!("SELECT * FROM {}();
-", name)
+            format!("SELECT * FROM {}({});
+", name, hint)
         }
     }
 

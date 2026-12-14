@@ -1,11 +1,12 @@
 //! Data tab bottom bar. Top row: add/delete/apply/discard/refresh, then paging and the
-//! page size on the right. Bottom row: the last SQL, the record counter and when the
+//! page size on the right (record steps in the form view), and the grid / form switch. Bottom row: the last SQL, the record counter and when the
 //! rows were last refreshed.
 
 use std::time::Duration;
 
 use eframe::egui::{self, vec2, Align, Layout, RichText, Stroke, Ui};
 
+use super::form_state::RecordMove;
 use super::state::PAGE_SIZES;
 use super::{reload, DataTab};
 use crate::app::Act;
@@ -26,7 +27,15 @@ pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, save_key: bool,
         ui.spacing_mut().item_spacing = vec2(1.0, 2.0);
         row(ui, BUTTON_ROW, |ui| {
             record_buttons(ui, t, editable, save_key, acts);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| paging(ui, t, acts));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                view_buttons(ui, t);
+                ui.add_space(8.0);
+                if t.form {
+                    record_steps(ui, t, acts);
+                } else {
+                    paging(ui, t, acts);
+                }
+            });
         });
         row(ui, STATUS_ROW, |ui| status(ui, t));
     });
@@ -70,6 +79,29 @@ fn save(t: &mut DataTab, acts: &mut Vec<Act>) {
     }
     t.saving = true;
     acts.push(Act::Send(t.cid, Req::Exec { tab: t.id, db: t.db.clone(), stmts, purpose: Purpose::SaveData }));
+}
+
+/// Grid view and form view, the shown one highlighted (right to left: form, then grid).
+fn view_buttons(ui: &mut Ui, t: &mut DataTab) {
+    for (form, icon, tip) in [(true, Icon::FormView, "Form view: one record at a time"), (false, Icon::GridView, "Grid view")] {
+        let resp = icon_btn(ui, icon, tip, true);
+        if t.form == form {
+            ui.painter().rect_stroke(resp.rect.shrink(1.0), 3.0, Stroke::new(1.0, pal().accent), egui::StrokeKind::Inside);
+        }
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && t.form != form {
+            t.set_form(form);
+        }
+    }
+}
+
+/// The form's `⤒  ↑  ↓  ⤓`, laid out right to left; past the page's ends they turn it.
+fn record_steps(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
+    let steps = [(RecordMove::Last, Icon::ToBottom, "Last record"), (RecordMove::Next, Icon::MoveDown, "Next record"), (RecordMove::Prev, Icon::MoveUp, "Previous record"), (RecordMove::First, Icon::ToTop, "First record")];
+    for (m, icon, tip) in steps {
+        if icon_btn(ui, icon, tip, t.can_step(m)).clicked() && t.step_record(m) {
+            reload(t, acts);
+        }
+    }
 }
 
 /// `|<  <  [page]  >  >|  ⚙`, laid out right to left.

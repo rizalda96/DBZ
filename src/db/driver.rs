@@ -25,7 +25,7 @@ pub trait Driver: Send {
     fn columns(&mut self, db: &str, table: &str) -> Result<Vec<FieldDef>, DbError>;
     fn ddl(&mut self, db: &str, table: &str, is_view: bool) -> Result<String, DbError>;
     /// The CREATE statement of a function or procedure, as the server keeps it. On
-    /// PostgreSQL every overload of the name is included.
+    /// PostgreSQL only the overload `routine.args` names.
     fn routine_ddl(&mut self, db: &str, routine: &RoutineInfo) -> Result<String, DbError>;
     /// Indexes, constraints, triggers and options of `table`, for the designer.
     fn table_parts(&mut self, db: &str, table: &str) -> Result<TableParts, DbError>;
@@ -45,6 +45,18 @@ pub trait Driver: Send {
         Ok(DbChoices::default())
     }
     fn users(&mut self) -> Result<ResultSet, DbError>;
+
+    /// Statements a SQL dump runs before its tables, for what the tables need that the
+    /// dump doesn't otherwise create (SQL Server's schemas and user-defined types).
+    fn dump_prelude(&mut self, _db: &str) -> Result<Vec<String>, DbError> {
+        Ok(vec![])
+    }
+
+    /// The bytes of a file on the server's own computer, read by the server (SQL
+    /// Server's backups come back to DBZ this way).
+    fn read_server_file(&mut self, _path: &str) -> Result<Vec<u8>, DbError> {
+        Err(DbError::Invalid("This server can't send its files to DBZ.".into()))
+    }
     fn dialect(&self) -> &'static dyn Dialect;
 
     /// Statements a script run should skip because this server can't run them.

@@ -3,7 +3,7 @@
 use eframe::egui::{self, Ui};
 
 use crate::app::{Act, ObjMode, ObjRef, Sel};
-use crate::domain::RelationKind;
+use crate::domain::{ArchiveFormat, RelationKind};
 use crate::transfer::ArchivePart;
 use crate::ui::widgets::menu_item;
 
@@ -23,8 +23,8 @@ pub(super) struct DbTarget<'a> {
     pub cid: u64,
     pub db: &'a str,
     pub expanded: bool,
-    /// The server has its own dump format (PostgreSQL `.dump`).
-    pub archives: bool,
+    /// The server's own dump format, when it has one.
+    pub archives: Option<ArchiveFormat>,
 }
 
 pub(super) fn db_menu(ui: &mut Ui, target: DbTarget, acts: &mut Vec<Act>) {
@@ -44,8 +44,8 @@ pub(super) fn db_menu(ui: &mut Ui, target: DbTarget, acts: &mut Vec<Act>) {
     menu_item(ui, acts, "Execute SQL File…", Act::RunFile(cid, db.clone()));
     menu_item(ui, acts, "Dump SQL File (Structure + Data)…", Act::Dump(cid, db.clone(), true));
     menu_item(ui, acts, "Dump SQL File (Structure Only)…", Act::Dump(cid, db.clone(), false));
-    if archives {
-        archive_items(ui, cid, &db, acts);
+    if let Some(format) = archives {
+        archive_items(ui, cid, &db, format, acts);
     }
     menu_item(ui, acts, "Import Wizard…", Act::Import(cid, db.clone(), None));
     menu_item(ui, acts, "New Backup", Act::NewBackup(cid, db.clone()));
@@ -61,11 +61,17 @@ pub(super) fn refresh_item(ui: &mut Ui, acts: &mut Vec<Act>, act: Act) {
     }
 }
 
-/// Dump and restore in the server's own format (database menu and Tools menu).
-pub(super) fn archive_items(ui: &mut Ui, cid: u64, db: &str, acts: &mut Vec<Act>) {
-    menu_item(ui, acts, "Dump Archive File (Structure + Data)…", Act::DumpArchive(cid, db.to_string(), ArchivePart::StructureAndData));
-    menu_item(ui, acts, "Dump Archive File (Structure Only)…", Act::DumpArchive(cid, db.to_string(), ArchivePart::StructureOnly));
-    menu_item(ui, acts, "Restore Archive File…", Act::RestoreArchive(cid, db.to_string()));
+/// Dump and restore in the server's own format (database menu and Tools menu). A
+/// format that always holds the data gets one dump entry.
+pub(super) fn archive_items(ui: &mut Ui, cid: u64, db: &str, format: ArchiveFormat, acts: &mut Vec<Act>) {
+    let noun = format.noun();
+    if format.has_structure_only() {
+        menu_item(ui, acts, &format!("Dump {} (Structure + Data)…", noun), Act::DumpArchive(cid, db.to_string(), ArchivePart::StructureAndData));
+        menu_item(ui, acts, &format!("Dump {} (Structure Only)…", noun), Act::DumpArchive(cid, db.to_string(), ArchivePart::StructureOnly));
+    } else {
+        menu_item(ui, acts, &format!("Dump {}…", noun), Act::DumpArchive(cid, db.to_string(), ArchivePart::StructureAndData));
+    }
+    menu_item(ui, acts, &format!("Restore {}…", noun), Act::RestoreArchive(cid, db.to_string()));
 }
 
 pub(super) fn object_menu(ui: &mut Ui, mode: ObjMode, obj: &ObjRef, acts: &mut Vec<Act>) {

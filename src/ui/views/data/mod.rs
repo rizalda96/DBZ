@@ -6,9 +6,15 @@ mod filter_view;
 mod find_bar;
 mod find_state;
 mod footer;
+mod form_calendar;
+mod form_fields;
+mod form_state;
+mod form_view;
 #[cfg(test)]
 mod find_tests;
 mod grid;
+#[cfg(test)]
+mod grid_tests;
 mod row_gutter;
 mod row_pick;
 mod state;
@@ -47,7 +53,11 @@ fn body(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<Act>) {
         }
         return;
     }
-    grid::show(ui, t, editable, acts);
+    if t.form {
+        form_view::show(ui, t, editable);
+    } else {
+        grid::show(ui, t, editable, acts);
+    }
 }
 
 /// Reloads the current page.

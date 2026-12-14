@@ -33,6 +33,12 @@ pub enum Icon {
     Minus,
     MoveUp,
     MoveDown,
+    /// The first / last record (an up / down arrow under a bar).
+    ToTop,
+    ToBottom,
+    /// The data tab's two views.
+    GridView,
+    FormView,
     /// Paging: first, previous, next and last page.
     First,
     Prev,
@@ -98,6 +104,55 @@ fn move_arrow(p: &Painter, r: Rect, up: bool) {
     p.line_segment([pos2(x, tail), pos2(x, tip)], st);
     p.line_segment([pos2(x - s * 0.28, tip + back), pos2(x, tip)], st);
     p.line_segment([pos2(x + s * 0.28, tip + back), pos2(x, tip)], st);
+}
+
+/// The plain arrows: rows, records and pages.
+fn arrow_icon(p: &Painter, r: Rect, icon: Icon) {
+    match icon {
+        Icon::MoveUp | Icon::MoveDown => move_arrow(p, r, icon == Icon::MoveUp),
+        Icon::ToTop | Icon::ToBottom => to_end(p, r, icon == Icon::ToTop),
+        _ => page_arrow(p, r, icon),
+    }
+}
+
+fn view_icon(p: &Painter, r: Rect, s: f32, form: bool) {
+    if form {
+        form_view(p, r, s);
+    } else {
+        grid_view(p, r, s);
+    }
+}
+
+/// [`move_arrow`] with a bar at its tip: to the first or last record.
+fn to_end(p: &Painter, r: Rect, up: bool) {
+    let s = r.width();
+    move_arrow(p, r.shrink(s * 0.06).translate(vec2(0.0, if up { s * 0.06 } else { -s * 0.06 })), up);
+    let y = if up { r.top() + s * 0.1 } else { r.bottom() - s * 0.1 };
+    p.line_segment([pos2(r.left() + s * 0.2, y), pos2(r.right() - s * 0.2, y)], Stroke::new(s * 0.12, pal().icon_stroke));
+}
+
+/// Rows and columns: the grid view.
+fn grid_view(p: &Painter, r: Rect, s: f32) {
+    let k = r.shrink(s * 0.1);
+    let st = Stroke::new((s * 0.08).max(1.0), pal().icon_stroke);
+    p.rect_stroke(k, 1.0, st, StrokeKind::Inside);
+    for i in 1..3 {
+        let f = i as f32 / 3.0;
+        p.line_segment([pos2(k.left(), k.top() + k.height() * f), pos2(k.right(), k.top() + k.height() * f)], st);
+        p.line_segment([pos2(k.left() + k.width() * f, k.top()), pos2(k.left() + k.width() * f, k.bottom())], st);
+    }
+}
+
+/// Names on the left, boxes on the right: the form view.
+fn form_view(p: &Painter, r: Rect, s: f32) {
+    let k = r.shrink(s * 0.1);
+    let st = Stroke::new((s * 0.08).max(1.0), pal().icon_stroke);
+    for i in 0..3 {
+        let y = k.top() + k.height() * (0.18 + i as f32 * 0.32);
+        p.line_segment([pos2(k.left(), y), pos2(k.left() + k.width() * 0.25, y)], st);
+        let field = Rect::from_min_max(pos2(k.left() + k.width() * 0.38, y - s * 0.1), pos2(k.right(), y + s * 0.1));
+        p.rect_stroke(field, 1.0, st, StrokeKind::Inside);
+    }
 }
 
 /// A plain arrow pointing left or right (paging), with a bar at its tip for first / last.
@@ -276,8 +331,8 @@ pub fn paint(p: &Painter, r: Rect, icon: Icon) {
             let k = r.shrink(s * 0.2);
             p.line_segment([pos2(k.left(), k.center().y), pos2(k.right(), k.center().y)], Stroke::new(s * 0.13, RED));
         }
-        Icon::MoveUp | Icon::MoveDown => move_arrow(p, r, icon == Icon::MoveUp),
-        Icon::First | Icon::Prev | Icon::Next | Icon::Last => page_arrow(p, r, icon),
+        Icon::MoveUp | Icon::MoveDown | Icon::ToTop | Icon::ToBottom | Icon::First | Icon::Prev | Icon::Next | Icon::Last => arrow_icon(p, r, icon),
+        Icon::GridView | Icon::FormView => view_icon(p, r, s, icon == Icon::FormView),
         Icon::Settings => gear(p, r, s),
         Icon::Ai => ai_mark(p, r, s),
     }

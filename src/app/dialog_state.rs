@@ -13,6 +13,8 @@ pub enum Dialog {
     Export { cid: u64, db: String, opts: ExportOptions },
     Import { cid: u64, db: String, opts: ImportOptions },
     RunFile { cid: u64, db: String, path: String, cont: bool },
+    /// The path, on the server's computer, of a SQL Server backup to restore into `db`.
+    ServerRestore { cid: u64, db: String, path: String },
     SaveQuery { tab: u64, name: String },
     /// The name of a new materialized view, asked on its first save.
     NameMatView { tab: u64, name: String },

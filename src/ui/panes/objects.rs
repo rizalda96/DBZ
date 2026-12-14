@@ -126,7 +126,7 @@ fn databases(ui: &mut Ui, c: &ConnState, filter: &str, acts: &mut Vec<Act>) {
     ObjectTable { headers: &["Name", "Tables", "Status"], rows: rows.len() }.show(ui, "dblist", row, |i, e| match e {
         RowEv::Double => open = Some(i),
         RowEv::Click(_) | RowEv::RightClick | RowEv::DragStart | RowEv::DragTo => {}
-        RowEv::Menu(ui) => db_menu(ui, DbTarget { cid, db: &rows[i].name, expanded: rows[i].expanded, archives: c.cfg.kind.archive_tools().is_some() }, acts),
+        RowEv::Menu(ui) => db_menu(ui, DbTarget { cid, db: &rows[i].name, expanded: rows[i].expanded, archives: c.cfg.kind.archive_format() }, acts),
     });
     if let Some(i) = open {
         acts.push(Act::OpenDb(cid, rows[i].name.clone()));
@@ -259,7 +259,7 @@ impl ObjectList<'_> {
     }
 
     fn routines(&self) -> Vec<Listed> {
-        self.d.routines.iter().filter(|r| self.in_schema(&r.schema) && self.matches(&r.name)).map(|r| (r.name.clone(), false, vec![r.name.clone(), r.kind.clone(), r.returns.clone()])).collect()
+        self.d.routines.iter().filter(|r| self.in_schema(&r.schema) && self.matches(&r.name)).map(|r| (r.key(), false, vec![r.key(), r.kind.clone(), r.returns.clone()])).collect()
     }
 
     fn files(&self, mode: ObjMode) -> Vec<Listed> {

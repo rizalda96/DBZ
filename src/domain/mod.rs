@@ -13,7 +13,7 @@ mod sql_auth;
 mod table_parts;
 
 pub use ai::{AiBackendKind, AiConfig, AiImage, AiTool, ChatMsg, DbRead, Role, Segment};
-pub use connection::{ArchiveTools, ConnConfig, DbKind};
+pub use connection::{ArchiveFormat, ConnConfig, DbKind};
 pub use database::{DbChoices, DbCollation, DbFile, Extension, Filegroup, FilegroupKind, MssqlDatabase, NewDatabase, PgDatabase, PRIMARY_FILEGROUP};
 pub use filter::{Arity, Condition, Filter, FilterEntry, FilterNode, FilterOp, Joiner};
 pub use sql_auth::{Need, SqlAuth};

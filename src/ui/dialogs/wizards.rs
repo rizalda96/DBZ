@@ -1,4 +1,4 @@
-//! Export, Import, Execute SQL File and Import Connections wizards.
+//! Export, Import, Execute SQL File, SQL Server restore and Import Connections wizards.
 
 use std::path::Path;
 
@@ -132,6 +132,27 @@ pub(super) fn run_file(ctx: &egui::Context, (cid, db): (u64, &str), path: &mut S
     if choice == Choice::Ok {
         acts.push(Act::Status("Running SQL file…".into()));
         acts.push(Act::Send(cid, Req::RunFile { db: db.to_string(), path: path.clone(), continue_on_error: *cont }));
+    }
+    choice
+}
+
+/// The path of a SQL Server backup to restore. A file picked here works when the server
+/// runs on this computer (DBZ hands the server a copy it may read); for a server
+/// elsewhere the path is on that server's computer.
+pub(super) fn server_restore(ctx: &egui::Context, (cid, db): (u64, &str), path: &mut String, acts: &mut Vec<Act>) -> Choice {
+    let mut choice = Choice::None;
+    win("Restore Backup File").show(ctx, |ui| {
+        ui.set_max_width(420.0);
+        ui.label(RichText::new(format!("Replace \"{}\" with a SQL Server backup (.bak).", db)).strong());
+        ui.add_space(6.0);
+        file_row(ui, path, "shop.bak", || rfd::FileDialog::new().set_title("Restore Backup File").add_filter("SQL Server backup", &["bak"]).add_filter("All files", &["*"]).pick_file());
+        ui.add_space(4.0);
+        let where_ = "For a SQL Server on this computer, pick any .bak (for example one dumped from another server). For a server on another computer, give a path on that computer; a file name alone means its backup folder.";
+        ui.add(egui::Label::new(RichText::new(where_).weak()).wrap());
+        choice = buttons(ui, "Restore…", !path.trim().is_empty());
+    });
+    if choice == Choice::Ok {
+        acts.push(Act::RestoreArchiveFrom(cid, db.to_string(), path.trim().to_string()));
     }
     choice
 }

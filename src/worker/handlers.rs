@@ -54,7 +54,7 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
         }
         Req::RoutineSource { db, routine } => {
             let result = d.routine_ddl(&db, &routine);
-            Resp::RoutineSource { db, name: routine.name, result }
+            Resp::RoutineSource { db, name: routine.key(), result }
         }
         Req::Query { tab, db, schema, sql, explain } => run_script(d, tab, (&db, &schema), (&sql, explain)),
         Req::TableData { tab, db, page } => table_page(d, tab, &db, &page),
@@ -76,8 +76,8 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
         Req::Import { db, opts } => Resp::Task(transfer::import(d, &db, &opts)),
         Req::Dump { db, path, data } => Resp::Task(transfer::dump(d, cfg, &db, &path, data)),
         Req::RunFile { db, path, continue_on_error } => Resp::Task(transfer::run_file(d, &db, &path, continue_on_error)),
-        Req::DumpArchive { db, path, part } => Resp::Task(transfer::dump_archive(cfg, &db, &path, part)),
-        Req::RestoreArchive { db, path } => Resp::Task(transfer::restore_archive(cfg, &db, &path)),
+        Req::DumpArchive { db, path, part } => Resp::Task(transfer::dump_archive(d, cfg, &db, &path, part)),
+        Req::RestoreArchive { db, path } => Resp::Task(transfer::restore_archive(d, cfg, &db, &path)),
         Req::Users => Resp::Users(d.users()),
         Req::AiRead { db, schema, read } => Resp::AiRead(ai_read(d, &db, &schema, read)),
     }
@@ -95,6 +95,7 @@ fn run_script(d: &mut dyn Driver, tab: u64, (db, schema): (&str, &str), (sql, ex
     let dialect = d.dialect();
     let use_schema = dialect.use_schema(schema);
     let ran = match use_schema.as_deref().map(|set| (set, d.query(db, set))) {
+        Some((set, Err(e))) if !explain && aborted(&e) => run_after_abort(d, db, sql, set, start),
         Some((set, Err(e))) => Ran::stopped_at(set, e, start.elapsed()),
         _ if explain => explain_statements(d, db, sql),
         _ => run_statements(d, db, sql),
@@ -106,6 +107,38 @@ fn run_script(d: &mut dyn Driver, tab: u64, (db, schema): (&str, &str), (sql, ex
     }
     let run = ScriptRun { statements: ran.runs, started, elapsed: start.elapsed() };
     Resp::Query { tab, results: ran.sets, error: ran.error, run }
+}
+
+/// PostgreSQL refusing everything but the end of a transaction an earlier error broke.
+fn aborted(e: &DbError) -> bool {
+    e.to_string().contains("current transaction is aborted")
+}
+
+/// The schema couldn't be set because the session's transaction is aborted, which also
+/// means nothing but ROLLBACK / COMMIT can run: so the script's first statement runs as
+/// it is (the ROLLBACK that ends the broken transaction, or the error the user needs to
+/// see), then the schema is set and the rest runs in it.
+fn run_after_abort(d: &mut dyn Driver, db: &str, sql: &str, set: &str, start: Instant) -> Ran {
+    let mut pieces = d.dialect().split_script(sql).into_iter();
+    let Some(first) = pieces.next() else {
+        return Ran::stopped_at(set, DbError::Query("current transaction is aborted".into()), start.elapsed());
+    };
+    let mut ran = run_pieces(d, db, vec![first]);
+    if ran.error.is_some() {
+        return ran;
+    }
+    let at = Instant::now();
+    if let Err(e) = d.query(db, set) {
+        let stopped = Ran::stopped_at(set, e, at.elapsed());
+        ran.runs.extend(stopped.runs);
+        ran.error = stopped.error;
+        return ran;
+    }
+    let rest = run_pieces(d, db, pieces.collect());
+    ran.sets.extend(rest.sets);
+    ran.runs.extend(rest.runs);
+    ran.error = rest.error;
+    ran
 }
 
 /// What running a script's statements gave: every result set, the statement that
@@ -224,3 +257,7 @@ fn exec_all(d: &mut dyn Driver, db: &str, stmts: &[String]) -> Result<u64, DbErr
     }
     Ok(total)
 }
+
+#[cfg(test)]
+#[path = "handlers_tests.rs"]
+mod tests;

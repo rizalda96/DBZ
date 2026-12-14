@@ -165,7 +165,7 @@ pub fn format_objects(tables: &[TableInfo], routines: &[RoutineInfo]) -> String 
         let names: Vec<String> = tables.iter().filter(|t| holds(t)).map(table_line).collect();
         section(&mut out, title, &names);
     }
-    let names: Vec<String> = routines.iter().map(|r| format!("{} ({}{})", r.name, r.kind.to_lowercase(), returns(&r.returns))).collect();
+    let names: Vec<String> = routines.iter().map(|r| format!("{} ({}{})", r.key(), r.kind.to_lowercase(), returns(&r.returns))).collect();
     section(&mut out, "Routines", &names);
     clip(out.trim_end())
 }

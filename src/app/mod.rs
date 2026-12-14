@@ -89,6 +89,7 @@ impl Dbz {
         setup_style(&cc.egui_ctx, settings.theme);
         // Decoders for the pictures in the AI chat.
         egui_extras::install_image_loaders(&cc.egui_ctx);
+        crate::ui::widgets::forget_scroll_positions(&cc.egui_ctx);
         let cfgs: Vec<ConnConfig> = store.load_connections();
         let next_conn = cfgs.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         let (tx, rx) = std::sync::mpsc::channel();

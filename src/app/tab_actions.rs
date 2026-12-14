@@ -1,7 +1,7 @@
 //! Work tabs: data, designer and query tabs; saving queries; closing tabs.
 
 use super::{Confirm, Dbz, Dialog, ObjRef, Tab};
-use crate::domain::RelationKind;
+use crate::domain::{RelationKind, RoutineInfo};
 use crate::shared::sanitize;
 use crate::ui::views::{DataTab, DesignTab, MatViewTab, QueryTab};
 use crate::worker::Req;
@@ -61,12 +61,13 @@ impl Dbz {
     }
 
     pub(super) fn ask_drop_routine(&mut self, obj: ObjRef, kind: String) {
-        // Menus without the object list say FUNCTION; a procedure needs DROP PROCEDURE.
-        let listed = self.ws.conn(obj.cid).and_then(|c| c.db(&obj.db)).and_then(|d| d.routines.iter().find(|r| r.name == obj.name));
-        let kind = listed.map(|r| r.kind.clone()).unwrap_or(kind);
-        let k = kind.to_lowercase();
+        // Menus without the object list say FUNCTION; a procedure needs DROP PROCEDURE,
+        // and an overload needs its arguments, both known only from the list.
+        let listed = self.ws.conn(obj.cid).and_then(|c| c.db(&obj.db)).and_then(|d| d.routine(&obj.name)).cloned();
+        let routine = listed.unwrap_or_else(|| RoutineInfo { name: obj.name.clone(), kind, ..Default::default() });
+        let k = routine.kind.to_lowercase();
         let msg = format!("Are you sure you want to delete the {} \"{}\"?", k, obj.name);
-        self.confirm(format!("Delete {}", k), msg, Confirm::DropRoutine(obj, kind));
+        self.confirm(format!("Delete {}", k), msg, Confirm::DropRoutine(obj, routine));
     }
 
     /// New query tab; with no database given, the first expanded (or first) one.

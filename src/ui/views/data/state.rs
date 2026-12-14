@@ -77,6 +77,8 @@ pub struct DataTab {
     pub scroll_to: Option<usize>,
     /// The find bar (Ctrl+F) over the loaded rows.
     pub find: FindState,
+    /// One record at a time, as a form, instead of the grid.
+    pub form: bool,
 }
 
 impl DataTab {
@@ -112,6 +114,7 @@ impl DataTab {
             page_text: String::new(),
             scroll_to: None,
             find: FindState::default(),
+            form: false,
         }
     }
 

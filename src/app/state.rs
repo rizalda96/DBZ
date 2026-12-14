@@ -116,6 +116,11 @@ impl DbState {
         public.or(self.schemas.first()).cloned().unwrap_or_default()
     }
 
+    /// The function or procedure whose `RoutineInfo::key` is `key`.
+    pub fn routine(&self, key: &str) -> Option<&RoutineInfo> {
+        self.routines.iter().find(|r| r.key() == key)
+    }
+
     pub fn files(&self, mode: ObjMode) -> &[SavedFile] {
         if mode == ObjMode::Queries {
             &self.queries

@@ -1,5 +1,45 @@
 # Changelog
 
+## v1.1.1 — 2026-12-14
+
+### New
+
+- **SQL Server backups (.bak).** Tools › Dump / Restore Backup File (.bak) use SQL
+  Server's own `BACKUP DATABASE` and `RESTORE DATABASE`, so every object comes back as
+  it was, with nothing extra to install.
+  - Dump saves the backup on your computer: the server writes it, sends it to DBZ over
+    the connection, and deletes its own copy. This needs the `ADMINISTER BULK
+    OPERATIONS` permission.
+  - Restore into a server on this computer takes any `.bak` you pick. For a server on
+    another computer, give a path on that computer; a file name alone means its default
+    backup folder.
+  - Backups are full and copy-only, so they don't disturb backups the server already
+    takes. A restore replaces the whole database and disconnects everyone in it first.
+- **Form view in the data tab.** The new switch beside the paging buttons shows one
+  record at a time, each field on its own line, with an input that fits the column:
+  a tick box, a number box, a date or date-time with a calendar, a list of choices, or
+  multi-line text for long text, JSON and XML. ⤒ ↑ ↓ ⤓ move between records and turn
+  the page at its ends; Apply saves the record, as in the grid.
+- **Function arguments.** PostgreSQL functions that share a name (overloads, such as
+  pgcrypto's `pgp_pub_decrypt`) are listed as separate rows with their arguments, for
+  example `pgp_pub_decrypt(bytea, bytea, text)`, in the Objects tab, the tree and the
+  Info panel.
+
+### Fixed
+
+- **Delete Function** on a PostgreSQL function with overloads failed with "function
+  name is not unique". It now drops only the chosen overload.
+- **Design Function** opened every overload of the name; it now opens the chosen one.
+- **Execute Function** on PostgreSQL shows the arguments to fill in, as a comment
+  between the parentheses.
+- SQL dumps of SQL Server databases create the database's own schemas and
+  user-defined types before the tables, so the dump runs on an empty database.
+- Running a query in a PostgreSQL session whose transaction an earlier error had
+  aborted no longer fails before the script starts: a leading `ROLLBACK` now runs and
+  ends the broken transaction.
+- A grid that stayed blank after a broken saved scroll position now shows its rows
+  again.
+
 ## v0.2.0 — 2026-11-26
 
 ### New

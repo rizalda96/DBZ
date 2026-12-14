@@ -121,7 +121,7 @@ fn db_branch(ui: &mut Ui, cx: &DbCtx, acts: &mut Vec<Act>) {
             acts.push(Act::SetMode(ObjMode::Tables));
         }
     }
-    let target = DbTarget { cid, db: &d.name, expanded: d.expanded, archives: cx.ws.kind_of(cid).archive_tools().is_some() };
+    let target = DbTarget { cid, db: &d.name, expanded: d.expanded, archives: cx.ws.kind_of(cid).archive_format() };
     context_menu(&resp, |ui| db_menu(ui, target, acts));
     if !d.expanded {
         return;
@@ -207,7 +207,7 @@ fn matching(cx: &DbCtx, schema: Option<&str>, mode: ObjMode) -> Vec<Leaf> {
     let in_schema = |s: &str| schema.is_none_or(|want| want == s);
     let items: Vec<Leaf> = match mode {
         ObjMode::Tables | ObjMode::Views | ObjMode::MatViews => d.tables.iter().filter(|t| mode.holds(t) && in_schema(&t.schema)).map(|t| (t.name.clone(), t.is_view, mode.icon())).collect(),
-        ObjMode::Functions => d.routines.iter().filter(|r| in_schema(&r.schema)).map(|r| (r.name.clone(), false, Icon::Function)).collect(),
+        ObjMode::Functions => d.routines.iter().filter(|r| in_schema(&r.schema)).map(|r| (r.key(), false, Icon::Function)).collect(),
         ObjMode::Queries | ObjMode::Backups => d.files(mode).iter().map(|f| (f.name.clone(), false, mode.icon())).collect(),
         ObjMode::Users => vec![],
     };

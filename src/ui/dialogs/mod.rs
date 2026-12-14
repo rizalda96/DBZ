@@ -66,5 +66,6 @@ fn draw(ctx: &egui::Context, dialog: &mut Dialog, ws: &Workspace, acts: &mut Vec
             wizards::import(ctx, (*cid, db), opts, &tables, acts)
         }
         Dialog::RunFile { cid, db, path, cont } => wizards::run_file(ctx, (*cid, db), path, cont, acts),
+        Dialog::ServerRestore { cid, db, path } => wizards::server_restore(ctx, (*cid, db), path, acts),
     }
 }

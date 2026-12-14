@@ -9,6 +9,13 @@ mod protocol;
 pub use ai_thread::{ask_ai, list_ai_models, AiAsk, AiReply};
 pub use protocol::{PageQuery, Purpose, Reply, Req, Resp, TablePage};
 
+/// One request answered on the caller's own driver, for tests that need the worker's
+/// exact queries.
+#[cfg(test)]
+pub fn answer(d: &mut dyn crate::db::Driver, cfg: &ConnConfig, req: Req) -> Resp {
+    handlers::handle(d, cfg, req)
+}
+
 use std::sync::mpsc::{Receiver, Sender};
 
 use eframe::egui;

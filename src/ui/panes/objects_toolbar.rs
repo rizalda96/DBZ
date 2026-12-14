@@ -101,7 +101,7 @@ fn code_buttons(ui: &mut Ui, ws: &Workspace, t: &Target, b: &mut Button) {
 
 /// FUNCTION or PROCEDURE, as the server reported it.
 fn routine_kind(ws: &Workspace, o: &ObjRef) -> String {
-    let routine = ws.conn(o.cid).and_then(|c| c.db(&o.db)).and_then(|d| d.routines.iter().find(|r| r.name == o.name));
+    let routine = ws.conn(o.cid).and_then(|c| c.db(&o.db)).and_then(|d| d.routine(&o.name));
     routine.map(|r| r.kind.clone()).unwrap_or_else(|| "FUNCTION".into())
 }
 

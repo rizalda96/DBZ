@@ -72,7 +72,7 @@ fn body(ui: &mut Ui, ws: &Workspace, c: &ConnState, show_ddl: bool, acts: &mut V
         ObjMode::Tables | ObjMode::Views | ObjMode::MatViews if show_ddl => ddl(ui, ws, d, &obj, acts),
         ObjMode::Tables | ObjMode::Views | ObjMode::MatViews => table(ui, c, d, name),
         ObjMode::Functions => {
-            let r = d.and_then(|d| d.routines.iter().find(|r| r.name == name));
+            let r = d.and_then(|d| d.routine(name));
             header(ui, Icon::Function, name, &r.map(|r| r.kind.clone()).unwrap_or_default());
             if let Some(r) = r {
                 prop(ui, "Returns", &r.returns);

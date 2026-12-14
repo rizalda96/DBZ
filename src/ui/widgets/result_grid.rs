@@ -6,7 +6,7 @@
 use eframe::egui::{self, pos2, vec2, CursorIcon, Id, RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 
-use super::grid::{arrow, cell_lines, cell_text, header_cell, Arrow, GRID_COLUMN_WIDTH};
+use super::grid::{arrow, cell_lines, cell_text, header_cell, heal_scroll, Arrow, GRID_COLUMN_WIDTH};
 use super::menu::context_menu;
 use crate::domain::{Cell, ResultSet, Row};
 use crate::ui::theme::pal;
@@ -84,7 +84,8 @@ pub fn result_grid(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, rs: 
         let view_id = ui.scope_id().with("cell_view");
         keyboard(ui, rs, sel, view_id);
         // TableBuilder only scrolls vertically; wide results need an outer horizontal scroll.
-        egui::ScrollArea::horizontal().auto_shrink(false).show(ui, |ui| table(ui, rs, sel, sorting, view_id)).inner
+        heal_scroll(ui, "rgrid_h");
+        egui::ScrollArea::horizontal().id_salt("rgrid_h").auto_shrink(false).show(ui, |ui| table(ui, rs, sel, sorting, view_id)).inner
     })
     .inner
 }
