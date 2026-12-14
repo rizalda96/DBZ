@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use super::conn_merge::{merge_into, Merged};
 use super::{ConnDialog, ConnState, ConnStatus, Confirm, Dbz, RunningTask, Sel};
 use crate::domain::{ConnConfig, DbKind};
 use crate::transfer::{import_connections, ConnSource};
@@ -176,36 +177,9 @@ impl Dbz {
             Ok(i) => i,
             Err(e) => return self.alert(TITLE, e.to_string()),
         };
-        let (mut added, mut existing, mut filled) = (0, 0, 0);
-        for mut cfg in imported.conns {
-            if let Some(c) = self.ws.conns.iter_mut().find(|c| c.cfg.same_login(&cfg)) {
-                // A re-import fills in a password that was missing before (e.g. the first
-                // run couldn't reach this machine's key), but leaves everything else.
-                if c.cfg.password.is_empty() && !cfg.password.is_empty() {
-                    c.cfg.password = cfg.password;
-                    filled += 1;
-                } else {
-                    existing += 1;
-                }
-                continue;
-            }
-            cfg.id = self.ids.next_conn;
-            self.ids.next_conn += 1;
-            self.ws.conns.push(ConnState::new(cfg));
-            added += 1;
-        }
-        if added > 0 || filled > 0 {
-            self.save_config();
-        }
-        let mut msg = format!("Imported {} connection(s) from {}.", added, source.importer().label());
-        if filled > 0 {
-            msg.push_str(&format!("
-Added the password to {} connection(s) already in the list.", filled));
-        }
-        if existing > 0 {
-            msg.push_str(&format!("
-{} were already in the list.", existing));
-        }
+        let merged = self.merge_conns(imported.conns);
+        let mut msg = format!("Imported {} connection(s) from {}.", merged.added, source.importer().label());
+        msg.push_str(&merged.notes());
         if !imported.skipped.is_empty() {
             msg.push_str(&format!("
 
@@ -214,6 +188,16 @@ Skipped:
 ")));
         }
         self.alert(TITLE, msg);
+    }
+
+    /// Adds the connections that aren't in the list yet (`merge_into`), and saves when
+    /// anything changed.
+    pub(super) fn merge_conns(&mut self, conns: Vec<ConnConfig>) -> Merged {
+        let merged = merge_into(&mut self.ws.conns, conns, &mut self.ids.next_conn);
+        if merged.changed() {
+            self.save_config();
+        }
+        merged
     }
 
     pub(super) fn save_config(&mut self) {

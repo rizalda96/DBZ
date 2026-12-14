@@ -68,6 +68,8 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `parse_csv`, `ExportFormat::exporter()`, `ExportSource::{Table, Filtered, Rows}` | `transfer/` | import/export; export seluruh tabel, sesuai filter/sort tab data, atau hasil query (`Act::ExportFrom`) |
 | `import_connections(source, path)`, `ConnSource::importer()` | `transfer/conn_import/` | ambil koneksi + password dari Navicat (`.ncx`/registry), HeidiSQL (settings/registry), DBeaver (`data-sources.json`) |
 | `ConnConfig::same_login` | `domain/connection.rs` | koneksi ke server + user yang sama (lewati duplikat saat import) |
+| `write_backup(path, conns, passphrase)`, `read_backup(path, passphrase)`, `BACKUP_EXTENSION`, `MIN_PASSPHRASE` | `transfer/conn_backup.rs` | backup koneksi DBZ sendiri (+ password tersimpan) terkunci passphrase: PBKDF2-HMAC-SHA256 + AES-256-GCM |
+| `Dbz::merge_conns(conns) -> Merged`, `merge_into(&mut conns, incoming, &mut next_id)` (`Merged::{notes, changed}`) | `app/conn_actions.rs`, `app/conn_merge.rs` | tambah koneksi dari luar (import, restore): lewati `same_login`, isi password yang kosong, simpan |
 | `dump_archive`, `restore_archive`, `DbKind::archive_tools()` | `transfer/archive.rs`, `domain/connection.rs` | dump/restore format server sendiri (PostgreSQL `.dump`) lewat `pg_dump`/`pg_restore` |
 | `Req::task_label()` | `worker/protocol.rs` | request yang memunculkan jendela "Please wait" (otomatis lewat `Dbz::send`) |
 | `fmt_time`, `now_string`, `fmt_bytes`, `sanitize`, `default_dir`, `data_dir` | `shared/` | helper umum |

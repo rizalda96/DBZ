@@ -349,6 +349,13 @@ leaves this folder in place, so delete it by hand if you want a clean slate.
 > plain text**, so keep that folder private. When it isn't ticked, the password is only
 > kept until DBZ closes. The AI API key in `settings.json` is stored in plain text too.
 
+**Moving to another computer:** **File › Backup Connections…** writes every connection
+to one `.dbzconn` file, locked by a passphrase of at least 8 characters (AES-256-GCM,
+with the key derived by PBKDF2). Passwords go in only where **Save password** is ticked.
+**File › Restore Connections…** on the other computer adds the connections that aren't
+in its list yet, and fills in the password of ones that had none. A forgotten passphrase
+can't be recovered, not even by DBZ.
+
 ## 🔧 Build from source
 
 For developers who want to change DBZ. Rust's `cargo` builds it the same way on every

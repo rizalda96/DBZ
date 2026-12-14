@@ -49,6 +49,13 @@ pub enum Act {
     ShowImportConns,
     /// Reads another tool's connections from a file (blank: its default place) and adds them.
     ImportConns(ConnSource, String),
+    /// File › Backup Connections / Restore Connections: open their dialogs.
+    ShowBackupConns,
+    ShowRestoreConns,
+    /// Writes every connection, with its saved password, to `path` sealed with `passphrase`.
+    BackupConns { path: String, passphrase: String },
+    /// Adds the connections of the backup at `path` that aren't in the list yet.
+    RestoreConns { path: String, passphrase: String },
     LoadUsers(u64),
     // databases
     ToggleDb(u64, String),

@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.1.2 — 2026-12-14
+
+### New
+
+- **Connection backups.** File › Backup Connections writes every connection, with its
+  saved password, to one `.dbzconn` file locked by a passphrase of at least 8
+  characters (AES-256-GCM, key derived with PBKDF2). File › Restore Connections on
+  another computer adds the connections that aren't in its list yet and fills in the
+  password of ones that had none. Passwords go in only where **Save password** is
+  ticked, and a forgotten passphrase can't be recovered.
+
+### Fixed
+
+- **Import Connections** kept only the first of several connections to the same server
+  and user (for example a connection and its duplicate) when none of them was in the
+  list yet. All of them come in now.
+
 ## v1.1.1 — 2026-12-14
 
 ### New

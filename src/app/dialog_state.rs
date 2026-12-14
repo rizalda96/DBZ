@@ -21,6 +21,10 @@ pub enum Dialog {
     Rename { cid: u64, db: String, table: String, new: String },
     /// Import Connections: the tool and its file (blank: the tool's default place).
     ImportConns { source: ConnSource, path: String },
+    /// Backup Connections: the file, and the passphrase typed twice.
+    BackupConns { path: String, pass: String, again: String },
+    /// Restore Connections: the backup file and its passphrase.
+    RestoreConns { path: String, pass: String },
     About,
     /// AI Settings, with the outcome of its Test button.
     AiSettings { cfg: AiConfig, test: Option<Result<String, String>>, testing: bool },

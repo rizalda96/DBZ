@@ -9,6 +9,8 @@ mod ai_models;
 mod ai_state;
 mod confirm;
 mod conn_actions;
+mod conn_backup;
+mod conn_merge;
 mod db_actions;
 mod dialog_state;
 mod dispatch;

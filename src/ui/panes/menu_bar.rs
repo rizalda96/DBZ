@@ -39,6 +39,8 @@ fn file_menu(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
         }
     });
     menu_item(ui, acts, "Import Connections…", Act::ShowImportConns);
+    menu_item(ui, acts, "Backup Connections…", Act::ShowBackupConns);
+    menu_item(ui, acts, "Restore Connections…", Act::ShowRestoreConns);
     ui.separator();
     let new_query = match ws.query_target() {
         Some(cid) => Act::NewQuery(cid, ws.sel.db.clone().unwrap_or_default(), String::new()),

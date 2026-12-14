@@ -1,8 +1,9 @@
 //! Moving data between a connection and files: export, import, SQL dumps, archive
 //! dumps and restores (PostgreSQL's tools, SQL Server's own backups) and running SQL files, plus taking
-//! over the saved connections of other tools. Export formats are [`Exporter`] strategies picked by [`ExportFormat`].
+//! over the saved connections of other tools and backing up DBZ's own. Export formats are [`Exporter`] strategies picked by [`ExportFormat`].
 
 mod archive;
+mod conn_backup;
 mod conn_import;
 mod csv;
 mod dump;
@@ -16,6 +17,7 @@ mod xlsx;
 
 pub use self::csv::parse_csv;
 pub use archive::{dump_archive, restore_archive, ArchivePart};
+pub use conn_backup::{read_backup, write_backup, BACKUP_EXTENSION, MIN_PASSPHRASE};
 pub use conn_import::{import_connections, ConnSource};
 pub use dump::dump;
 pub use export::{export, ExportFormat, ExportOptions, ExportSource, Exporter};

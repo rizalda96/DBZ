@@ -4,6 +4,7 @@
 mod ai_cli_guide;
 mod ai_settings;
 mod conn_auth;
+mod conn_backup;
 mod connection;
 mod new_db;
 mod recovery;
@@ -60,6 +61,8 @@ fn draw(ctx: &egui::Context, dialog: &mut Dialog, ws: &Workspace, acts: &mut Vec
         Dialog::Recovery(entries) => recovery::show(ctx, entries, acts),
         Dialog::AiSettings { cfg, test, testing } => ai_settings::show(ctx, cfg, test.as_ref(), *testing, acts),
         Dialog::ImportConns { source, path } => wizards::import_conns(ctx, source, path, acts),
+        Dialog::BackupConns { path, pass, again } => conn_backup::backup(ctx, path, (pass, again), acts),
+        Dialog::RestoreConns { path, pass } => conn_backup::restore(ctx, path, pass, acts),
         Dialog::Export { cid, db, opts } => wizards::export(ctx, (*cid, db), opts, acts),
         Dialog::Import { cid, db, opts } => {
             let tables: Vec<String> = ws.conn(*cid).and_then(|c| c.db(db)).map(|d| d.tables.iter().filter(|t| !t.is_view).map(|t| t.name.clone()).collect()).unwrap_or_default();
