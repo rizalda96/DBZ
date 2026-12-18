@@ -1,11 +1,12 @@
 //! The editable data grid, with the frozen row gutter drawn over its left edge.
 
-use eframe::egui::{self, pos2, vec2, RichText, Sense, Ui};
+use eframe::egui::{self, pos2, vec2, Align, Rangef, Rect, RichText, Sense, Stroke, Ui};
 use egui_extras::{Column, TableBuilder, TableRow};
 
+use super::cell_drag::{self, Cells};
 use super::cell_menu::{self, CellCmd};
 use super::row_gutter::{self, Placed, GUTTER_WIDTH, HEADER_HEIGHT, ROW_HEIGHT};
-use super::{reload, DataTab};
+use super::{cell_editor, grid_keys, reload, DataTab};
 use crate::app::Act;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::pal;
@@ -17,29 +18,35 @@ struct Events {
     header_click: Option<usize>,
     start_edit: Option<(usize, usize)>,
     cmd: Option<(usize, usize, CellCmd)>,
-    /// Where the match the find bar just selected was drawn, to scroll to it sideways.
-    reveal: Option<egui::Rect>,
+    /// Where the cell to scroll to sideways was drawn, and where to put it: the middle
+    /// for a match the find bar just selected, the nearest edge after a key.
+    reveal: Option<(Rect, Option<Align>)>,
+    /// Each column's place on screen.
+    columns: Vec<Rangef>,
 }
 
 pub(super) fn show(ui: &mut Ui, t: &mut DataTab, editable: bool, acts: &mut Vec<Act>) {
     heal_scroll(ui, ("dgrid_h", t.id));
-    keyboard(ui, t, editable);
+    grid_keys::handle(ui, t, ui.available_rect_before_wrap(), editable);
     let mut ev = Events::default();
     // TableBuilder only scrolls vertically; wide tables need an outer horizontal scroll.
     let out = egui::ScrollArea::horizontal().id_salt(("dgrid_h", t.id)).auto_shrink(false).show(ui, |ui| {
         let rows = table(ui, t, editable, &mut ev);
         // Here, not in the cell: the rows' own (vertical) scroll area would take the target.
         // Sideways only: the rows were already scrolled to it, and its height may be off-screen.
-        if let Some(cell) = ev.reveal.take() {
-            let target = egui::Rect::from_x_y_ranges(cell.x_range(), ui.clip_rect().y_range());
-            ui.scroll_to_rect(target, Some(egui::Align::Center));
+        if let Some((cell, align)) = ev.reveal.take() {
+            // The gutter covers the left edge of the view.
+            let x = Rangef::new(cell.left() - GUTTER_WIDTH, cell.right());
+            ui.scroll_to_rect(Rect::from_x_y_ranges(x, ui.clip_rect().y_range()), align);
         }
+        cell_drag::follow(ui, t, &Cells { columns: &ev.columns, rows: rows.inner_rect, offset_y: rows.state.clamped_offset().y });
         rows
     });
     let placed = Placed { view: out.inner_rect, body: out.inner.inner_rect, offset_y: out.inner.state.clamped_offset().y };
     // After the table, so it covers the cells scrolled under it and gets their clicks.
     row_gutter::show(ui, t, &placed);
     apply(ui, t, ev, acts);
+    grid_keys::take_focus(ui, t);
 }
 
 /// The table, its first column left empty for the gutter; returns the rows' scroll area.
@@ -49,7 +56,7 @@ fn table(ui: &mut Ui, t: &mut DataTab, editable: bool, ev: &mut Events) -> egui:
     let mut tb = TableBuilder::new(ui)
         .id_salt(("dgrid", t.id))
         .striped(true)
-        .sense(Sense::click())
+        .sense(Sense::click_and_drag())
         .resizable(true)
         .auto_shrink(false)
         .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
@@ -63,7 +70,10 @@ fn table(ui: &mut Ui, t: &mut DataTab, editable: bool, ev: &mut Events) -> egui:
             header_cell(ui);
         });
         for (i, c) in t.columns.iter().enumerate() {
-            let (_, resp) = h.col(|ui| header(ui, c, keys[i], &t.order));
+            let (_, resp) = h.col(|ui| {
+                ev.columns.push(ui.max_rect().x_range());
+                header(ui, c, keys[i], &t.order);
+            });
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Click to sort").clicked() {
                 ev.header_click = Some(i);
             }
@@ -95,7 +105,7 @@ fn grid_row(row: &mut TableRow, t: &mut DataTab, editable: bool, ev: &mut Events
     row.col(|_| {});
     for c in 0..t.columns.len() {
         let editing_here = t.editing.as_ref().is_some_and(|e| e.row == r && e.col == c);
-        let mut cell = egui::Rect::NOTHING;
+        let mut cell = Rect::NOTHING;
         let (_, resp) = row.col(|ui| {
             cell = ui.max_rect();
             draw_cell(ui, t, r, c, editing_here);
@@ -104,25 +114,42 @@ fn grid_row(row: &mut TableRow, t: &mut DataTab, editable: bool, ev: &mut Events
         // still none (not laid out yet): try again next frame.
         if t.find.reveal && t.sel == Some((r, c)) && cell.is_finite() {
             t.find.reveal = false;
-            ev.reveal = Some(cell);
+            ev.reveal = Some((cell, Some(Align::Center)));
+        } else if t.show_cell == Some((r, c)) && cell.is_finite() {
+            t.show_cell = None;
+            ev.reveal = Some((cell, None));
         }
         if editing_here {
             continue;
         }
-        // A right-click inside picked rows keeps them, so its menu acts on all of them.
-        if resp.clicked() || (resp.secondary_clicked() && !t.row_picked(r)) {
-            t.commit_edit();
-            t.sel = Some((r, c));
-            t.row_pick = None;
-        }
+        press(&resp, t, (r, c));
         if resp.double_clicked() && editable {
             ev.start_edit = Some((r, c));
         }
         context_menu(&resp, |ui| {
-            if let Some(cmd) = cell_menu::show(ui, editable) {
+            if let Some(cmd) = cell_menu::show(ui, editable, t.many_cells()) {
                 ev.cmd = Some((r, c, cmd));
             }
         });
+    }
+}
+
+/// A press selects the cell and starts a block that follows the pointer; with Shift it
+/// stretches the block to here. A right-click keeps a selection it is inside of, so its
+/// menu acts on all of it.
+fn press(resp: &egui::Response, t: &mut DataTab, (r, c): (usize, usize)) {
+    let (pressed, shift) = resp.ctx.input(|i| (i.pointer.primary_pressed(), i.modifiers.shift));
+    if resp.clicked() && t.dragging {
+        // The press was handled; egui takes the keyboard away at the release.
+        t.take_keys = true;
+    } else if resp.clicked() || (pressed && resp.is_pointer_button_down_on()) {
+        t.press_cell(r, c, shift);
+    } else if resp.secondary_clicked() && t.cell_selected(r, c) {
+        t.commit_edit();
+        t.sel = Some((r, c));
+    } else if resp.secondary_clicked() {
+        t.commit_edit();
+        t.select_cell(r, c);
     }
 }
 
@@ -143,62 +170,20 @@ fn draw_cell(ui: &mut Ui, t: &mut DataTab, r: usize, c: usize, editing_here: boo
     if let Some(bg) = bg {
         ui.painter().rect_filled(rect, 0.0, bg);
     }
-    if (t.sel == Some((r, c)) || t.row_picked(r)) && !editing_here {
+    let selected = t.cell_selected(r, c);
+    if selected && !editing_here {
         ui.painter().rect_filled(rect, 0.0, pal().sel_bg);
     }
     cell_lines(ui, rect);
+    // Among several selected cells, the one typed into.
+    if t.sel == Some((r, c)) && t.many_cells() {
+        ui.painter().rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(1.0, pal().accent), egui::StrokeKind::Inside);
+    }
     if editing_here {
-        cell_editor(ui, t, rect.width());
+        cell_editor::show(ui, t);
     } else {
         let color = if rs.deleted { pal().muted } else { pal().text };
         cell_text(ui, &rs.cur[c], color);
-    }
-}
-
-/// In-place text editor; Escape cancels, leaving the cell saves.
-fn cell_editor(ui: &mut Ui, t: &mut DataTab, width: f32) {
-    let Some(edit) = &mut t.editing else { return };
-    let te = ui.add(egui::TextEdit::singleline(&mut edit.text).desired_width(width - 2.0).margin(egui::Margin::symmetric(4, 1)));
-    if edit.focus {
-        te.request_focus();
-        edit.focus = false;
-    } else if te.lost_focus() {
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            t.editing = None;
-        } else {
-            t.commit_edit();
-        }
-    }
-}
-
-/// Arrow keys / Tab move, Enter / F2 edit, Ctrl+C copies.
-fn keyboard(ui: &Ui, t: &mut DataTab, editable: bool) {
-    let no_focus = ui.ctx().memory(|m| m.focused().is_none());
-    let Some((r, c)) = t.sel.filter(|_| t.editing.is_none() && no_focus) else { return };
-    let last_row = t.rows.len().saturating_sub(1);
-    let last_col = t.columns.len().saturating_sub(1);
-    let (nr, nc) = ui.input(|i| {
-        let down = i.key_pressed(egui::Key::ArrowDown);
-        let up = i.key_pressed(egui::Key::ArrowUp);
-        let right = i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::Tab);
-        let left = i.key_pressed(egui::Key::ArrowLeft);
-        let nr = if down { (r + 1).min(last_row) } else if up { r.saturating_sub(1) } else { r };
-        let nc = if right { (c + 1).min(last_col) } else if left { c.saturating_sub(1) } else { c };
-        (nr, nc)
-    });
-    if (nr, nc) != (r, c) {
-        t.sel = Some((nr, nc));
-        t.row_pick = None;
-        t.scroll_to = Some(nr);
-    }
-    if editable && r < t.rows.len() && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::F2)) {
-        t.start_edit(r, c);
-    }
-    let copy = ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::C));
-    if copy && t.row_pick.is_some() {
-        ui.ctx().copy_text(t.rows_text(&t.target_rows()));
-    } else if let (true, Some(v)) = (copy, t.rows.get(r).and_then(|row| row.cur.get(c))) {
-        ui.ctx().copy_text(v.clone().unwrap_or_default());
     }
 }
 
@@ -208,10 +193,13 @@ fn apply(ui: &Ui, t: &mut DataTab, ev: Events, acts: &mut Vec<Act>) {
         reload(t, acts);
     }
     if let Some((r, c)) = ev.start_edit {
-        t.sel = Some((r, c));
-        t.start_edit(r, c);
+        t.edit_clicked(r, c);
     }
     if let Some((r, c, cmd)) = ev.cmd {
         cell_menu::apply(ui, t, (r, c), cmd, acts);
+    }
+    // Both take effect in the next frame.
+    if t.scroll_to.is_some() || t.editing.as_ref().is_some_and(|e| e.focus) {
+        ui.ctx().request_repaint();
     }
 }

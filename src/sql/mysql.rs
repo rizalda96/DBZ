@@ -1,6 +1,7 @@
 //! MySQL / MariaDB syntax.
 
 use super::database::{token, DbScript};
+use super::process_list;
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, SqlTemplates, TableChange};
 use super::diff::{diff, ColumnDiff};
 use super::mysql_parts as parts;
@@ -147,6 +148,10 @@ impl Dialect for MySqlDialect {
 
     fn dump_epilogue(&self) -> &'static str {
         "SET FOREIGN_KEY_CHECKS = 1;\n"
+    }
+
+    fn process_list(&self, hide_empty: bool) -> String {
+        process_list::mysql(hide_empty)
     }
 
     fn templates(&self) -> &'static SqlTemplates {

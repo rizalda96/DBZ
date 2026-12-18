@@ -37,6 +37,8 @@ impl Dbz {
             }
             Confirm::CloseDirtyTab(i) => self.close_tab(i),
             Confirm::CloseDirtyTabs(ids) => self.close_tabs(&ids),
+            Confirm::StartRecording(tab) => self.record_start_confirmed(tab),
+            Confirm::StopLeftover(cid) => self.stop_leftover(cid),
         }
     }
 

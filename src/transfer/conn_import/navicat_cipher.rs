@@ -43,14 +43,13 @@ fn blowfish_decrypt(data: &[u8]) -> Vec<u8> {
     let mut chain = [0xFF; BF_BLOCK];
     encrypt_block(&bf, &mut chain);
     let mut out = Vec::with_capacity(data.len());
-    let mut blocks = data.chunks_exact(BF_BLOCK);
-    for block in &mut blocks {
+    let (blocks, tail) = data.as_chunks::<BF_BLOCK>();
+    for block in blocks {
         let mut plain = GenericArray::clone_from_slice(block);
         bf.decrypt_block(&mut plain);
         out.extend(plain.iter().zip(chain).map(|(p, c)| p ^ c));
         xor_into(&mut chain, block);
     }
-    let tail = blocks.remainder();
     if !tail.is_empty() {
         encrypt_block(&bf, &mut chain);
         out.extend(tail.iter().zip(chain).map(|(t, c)| t ^ c));
@@ -65,15 +64,14 @@ pub(super) fn blowfish_encrypt(plain: &[u8]) -> Vec<u8> {
     let mut chain = [0xFF; BF_BLOCK];
     encrypt_block(&bf, &mut chain);
     let mut out = Vec::with_capacity(plain.len());
-    let mut blocks = plain.chunks_exact(BF_BLOCK);
-    for block in &mut blocks {
+    let (blocks, tail) = plain.as_chunks::<BF_BLOCK>();
+    for block in blocks {
         let mut b = chain;
         xor_into(&mut b, block);
         encrypt_block(&bf, &mut b);
         xor_into(&mut chain, &b);
         out.extend_from_slice(&b);
     }
-    let tail = blocks.remainder();
     if !tail.is_empty() {
         encrypt_block(&bf, &mut chain);
         out.extend(tail.iter().zip(chain).map(|(t, c)| t ^ c));

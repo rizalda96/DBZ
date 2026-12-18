@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use crate::db::DbError;
+use crate::recording::{Mode as RecordMode, Taken};
 use crate::domain::{DbChoices, DbRead, ScriptRun, FieldDef, IndexChoices, ResultSet, RoutineInfo, TableInfo, TableParts};
 use crate::sql::DbScript;
 use crate::transfer::{ArchivePart, ExportOptions, ImportOptions};
@@ -53,6 +54,16 @@ pub enum Req {
     DumpArchive { db: String, path: String, part: ArchivePart },
     RestoreArchive { db: String, path: String },
     Users,
+    /// The sessions on the server and what they run (the Server Monitor, on its own
+    /// connection); `hide_empty` leaves out the sessions that never ran a statement.
+    Processes { hide_empty: bool },
+    /// Starts recording (the Server Monitor's Start): Live reads what the server shows,
+    /// Full turns the server's own logging on.
+    RecordStart(RecordMode),
+    /// What the server recorded since the last read.
+    RecordRead,
+    /// Runs the steps that put the server back as it was before Start.
+    RecordStop(Vec<String>),
     /// One of the AI's read tools, on the AI's own connection.
     AiRead { db: String, schema: String, read: DbRead },
 }
@@ -110,8 +121,20 @@ pub enum Resp {
     DbChoices(Result<DbChoices, DbError>),
     Task(Result<String, DbError>),
     Users(Result<ResultSet, DbError>),
+    Processes(Result<ResultSet, DbError>),
+    RecordStarted(Result<Started, DbError>),
+    Recorded(Result<Taken, DbError>),
+    /// The steps Stop could not run, each with its error.
+    RecordStopped(Vec<(String, String)>),
     /// The tool's answer as text for the AI.
     AiRead(Result<String, DbError>),
+}
+
+/// Recording is on: how Stop puts the server back, and what will not be recorded.
+#[derive(Debug)]
+pub struct Started {
+    pub restore: Vec<String>,
+    pub warnings: Vec<String>,
 }
 
 /// A reply tagged with the connection id it came from.

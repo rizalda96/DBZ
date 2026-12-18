@@ -1,43 +1,87 @@
-//! The calendar beside a date field in the form view: a month of days to pick from,
-//! with the month before and after, and Today.
+//! The calendar and clock of date and time fields, beside the field in the form view and
+//! under the cell in the grid: a month of days to pick from, the time, and Today or Now.
 
 use eframe::egui::{self, vec2, Id, RichText, Ui};
 
+use super::field_values::{with_clock, Clock};
 use super::form_fields::{add_months, days_in_month, first_weekday, with_day, Day, FieldKind};
-use crate::shared::now_string;
+use crate::shared::fmt_local;
 use crate::ui::theme::pal;
 
 const WEEKDAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAY_SIZE: f32 = 28.0;
+const CLOCK_LABEL: f32 = 52.0;
 
-/// The 📅 button and its calendar; the field's new text when a day is picked.
+/// What was picked: the field's new text, and whether that says it all (a date) or the
+/// time may still follow.
+pub(super) struct Picked {
+    pub text: String,
+    pub done: bool,
+}
+
+/// The 📅 button and its calendar; the field's new text when a day or time is picked.
 pub(super) fn calendar_button(ui: &mut Ui, id: Id, value: &str, kind: &FieldKind) -> Option<String> {
     let resp = ui.button("📅").on_hover_text("Pick a date");
     let month_id = id.with("calendar_month");
     if resp.clicked() {
-        // Opens on the value's month, else this month.
-        let day = Day::parse(value).or_else(today).map(|d| (d.year, d.month));
-        ui.data_mut(|d| d.insert_temp(month_id, day));
+        show_month_of(ui, month_id, value);
     }
-    let mut picked = None;
-    egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        let shown = ui.data(|d| d.get_temp::<Option<(i32, u32)>>(month_id)).flatten().or_else(|| today().map(|d| (d.year, d.month)));
-        let Some((year, month)) = shown else { return };
-        let (year, month) = month_bar(ui, year, month);
-        ui.data_mut(|d| d.insert_temp(month_id, Some((year, month))));
-        let current = Day::parse(value);
-        if let Some(day) = days(ui, year, month, current) {
-            picked = Some(with_day(value, day, kind));
+    let popup = egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        let picked = date_picker(ui, month_id, value, kind);
+        if picked.as_ref().is_some_and(|p| p.done) {
             ui.close();
         }
-        ui.separator();
-        if ui.button("Today").clicked() {
-            picked = today().map(|d| with_day(value, d, kind));
-            ui.close();
-        }
+        picked
     });
-    picked
+    popup.and_then(|p| p.inner).map(|p| p.text)
+}
+
+/// Turns the calendar kept under `month_id` to the value's month, else this month.
+pub(super) fn show_month_of(ui: &Ui, month_id: Id, value: &str) {
+    let shown = Day::parse(value).or_else(today).map(|d| (d.year, d.month));
+    ui.data_mut(|d| d.insert_temp(month_id, shown));
+}
+
+/// The month's days, the clock, and Today / Now, as the kind needs them.
+pub(super) fn date_picker(ui: &mut Ui, month_id: Id, value: &str, kind: &FieldKind) -> Option<Picked> {
+    let day = if *kind == FieldKind::Time { None } else { calendar(ui, month_id, value) };
+    let mut text = day.map(|d| with_day(value, d, kind));
+    if *kind != FieldKind::Date {
+        text = text.or(clock(ui, value, kind));
+    }
+    ui.separator();
+    let label = if *kind == FieldKind::Date { "Today" } else { "Now" };
+    if ui.button(label).clicked() {
+        text = now(kind);
+    }
+    text.map(|text| Picked { text, done: *kind == FieldKind::Date })
+}
+
+/// A month to pick a day from.
+fn calendar(ui: &mut Ui, month_id: Id, value: &str) -> Option<Day> {
+    let shown = ui.data(|d| d.get_temp::<Option<(i32, u32)>>(month_id)).flatten().or_else(|| today().map(|d| (d.year, d.month)));
+    let (year, month) = shown?;
+    let (year, month) = month_bar(ui, year, month);
+    ui.data_mut(|d| d.insert_temp(month_id, Some((year, month))));
+    days(ui, year, month, Day::parse(value))
+}
+
+/// Hour, minute and second sliders; none for a MySQL duration past a day.
+fn clock(ui: &mut Ui, value: &str, kind: &FieldKind) -> Option<String> {
+    let mut clock = Clock::of(value, kind);
+    if !clock.in_a_day() {
+        return None;
+    }
+    let mut changed = false;
+    for (label, part, max) in [("Hour", &mut clock.hour, 23), ("Minute", &mut clock.minute, 59), ("Second", &mut clock.second, 59)] {
+        ui.horizontal(|ui| {
+            ui.add_sized(vec2(CLOCK_LABEL, 18.0), egui::Label::new(RichText::new(label).color(pal().text_dim)));
+            changed |= ui.add(egui::Slider::new(&mut *part, 0..=max).show_value(false)).changed();
+            ui.label(format!("{:02}", part));
+        });
+    }
+    changed.then(|| with_clock(value, clock, kind, today()))
 }
 
 /// `‹  June 2026  ›`; returns the month to show.
@@ -83,5 +127,19 @@ fn days(ui: &mut Ui, year: i32, month: u32, current: Option<Day>) -> Option<Day>
 
 /// This computer's date.
 fn today() -> Option<Day> {
-    Day::parse(&now_string())
+    Day::parse(&local_now())
+}
+
+/// This computer's date, time or both, as `kind` takes it.
+fn now(kind: &FieldKind) -> Option<String> {
+    let now = local_now();
+    match kind {
+        FieldKind::Date => today().map(Day::text),
+        FieldKind::Time => now.get(11..).map(str::to_string),
+        _ => Some(now),
+    }
+}
+
+fn local_now() -> String {
+    fmt_local(std::time::SystemTime::now())
 }

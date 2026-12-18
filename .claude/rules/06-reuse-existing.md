@@ -49,6 +49,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `RULE_EVENTS`, `ConstraintKind::Exclude` (SQL exclude/rule ada di `sql/exclude_rule.rs`, dipanggil dari `parts_sql`) | tab Excludes & Rules (PostgreSQL) |
 | `check_read(d, sql, ReadKind)`, `Dialect::{read_only_begin, cap_rows, statement_timeout}` (`CapRows`) | statement yang dijalankan AI sendiri: hanya baca (atau hanya plan), transaksi read-only, batas baris di server, timeout |
 | `parse_index_columns(text)`, `index_columns_text(d, &[IndexColumn])`, `index_column_ref(d, col)`, `SORT_ORDERS`, `NULLS_ORDERS` | teks kolom index ↔ baris `IndexColumn` (nama, sub part, collation, operator class, urutan) |
+| `Dialect::process_list(hide_empty)` | sesi di server dan query-nya (Server Monitor › Sessions): Id, User, Host, Database, State, Started, Seconds, Query; sesi sendiri tidak ikut; `hide_empty` hanya membuang sesi tanpa statement |
 | `fold_regions(sql) -> Vec<FoldRegion>` | bagian skrip yang bisa di-fold di editor: kurung dan komentar blok lintas baris (di luar string/komentar) |
 
 ### Data & file
@@ -63,7 +64,7 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `Driver::routine_ddl`, `Dialect::{routine_call, drop_routine}`, `RoutineInfo::{is_procedure, bare_name, key}`, `DbState::routine(key)` | `db/driver.rs`, `sql/dialect.rs`, `domain/schema.rs`, `app/state.rs` | definisi function/procedure (Design Function), statement pemanggilnya (Execute Function) dan DROP-nya; `key` = nama + `(args)` pada overload PostgreSQL, dipakai sebagai `ObjRef::name` |
 | `Driver::index_choices`, `IndexChoices::{collations_in, opclasses_for}` | `db/driver.rs`, `domain/index_choices.rs` | daftar schema, collation, operator class untuk dropdown index |
 | `Driver::db_choices` (`Req::DbChoices`), `DbChoices::{collations_for, available_extensions}`, `NewDatabase`, `MssqlDatabase::{add_file, setting, set_setting}` | `db/*_parts.rs`, `domain/database.rs` | dialog New Database: owner, template, encoding/charset, collation, tablespace, extension, compatibility level, folder default; dibuat lewat `Req::CreateDatabase` |
-| `ConnConfig::blank`, `timeout`, `for_storage` | `domain/connection.rs` | konfigurasi koneksi |
+| `ConnConfig::blank`, `timeout`, `for_storage`, `set_kind`, `missing`, `server_key` | `domain/connection.rs` | konfigurasi koneksi; `set_kind` ikut mengganti port/user yang masih default, `missing` = isian wajib yang kosong (host), `server_key` = jenis+host+port (satu perekam per server) |
 | `SqlAuth::{ALL, label, fields}`, `Need` | `domain/sql_auth.rs` | metode autentikasi SQL Server + field login yang dipakai tiap metode |
 | `parse_csv`, `ExportFormat::exporter()`, `ExportSource::{Table, Filtered, Rows}` | `transfer/` | import/export; export seluruh tabel, sesuai filter/sort tab data, atau hasil query (`Act::ExportFrom`) |
 | `import_connections(source, path)`, `ConnSource::importer()` | `transfer/conn_import/` | ambil koneksi + password dari Navicat (`.ncx`/registry), HeidiSQL (settings/registry), DBeaver (`data-sources.json`) |
@@ -77,7 +78,20 @@ Sebelum menulis fungsi, widget, atau helper baru:
 | `Store::{load_recovery, save_recovery}`, `RecoveryEntry`, `Act::Recover` | `app/persistence.rs`, `app/recovery.rs` | `recovery.json`: query tab yang belum disimpan (ditulis tiap 2 detik + saat keluar), ditawarkan lewat dialog Recovery saat start |
 | `ai::{parse_reply, segments, format_sets, format_objects, format_table, clip, system_prompt, backend_for}` | `ai/` | protokol alat AI, potong hasil untuk AI, system prompt, pilih backend |
 | `worker::list_ai_models(cfg, work_dir, tx, ctx)`, `AiBackend::models`, `AiConfig::{current_model, set_model}` | `worker/ai_thread.rs`, `ai/`, `domain/ai.rs` | daftar model untuk pemilih model di chat AI (9router: `GET /models`; CLI: default + alias) |
+| `Req::Processes`, `MonitorTab` (`ui/views/monitor`), `app/monitor.rs` (`monitor_send`, `monitor_tab`) | Server Monitor: worker sendiri per tab (pola sama dengan koneksi AI); halaman Sessions refresh saat tampil; `MonitorTab::{query, follow_selection, detail_page}` = panel di bawah daftar dengan tab SQL / Result (QueryTab tertanam, balasan lewat `Tab::query_mut`; isi tab dari `query::{editor_only, results_only}`) |
+| `ActivityEvent`, `EventKind::{ALL, label}`, `recording::{recorder_for, tag_views, Mode, Recorder, Taken}`, `Req::{RecordStart(Mode), RecordRead, RecordStop}` | `domain/activity.rs`, `recording/`, `worker/recording.rs` | halaman Log Server Monitor: Live (default, tanpa hak admin) atau rekam lengkap, kejadian per jenis, tanda view |
+| `ActivityLog` (`push`, `warn`, `clear`, `apply_view`, `selected`, `status`), `RecState` | `ui/views/monitor/log_state.rs` | log maks 10.000 kejadian, filter jenis + cari, seleksi bertahan |
+| `Recordings`, `RestoreEntry`, `Store::{load,save}_monitor_restore` | `app/recording.rs`, `app/persistence.rs` | siklus Start/Stop, baca tiap 1 detik, Stop otomatis (tab/koneksi ditutup, keluar), `monitor_restore.json` untuk crash |
 | `worker::ask_ai(AiAsk, tx, ctx)`, `Req::AiRead` | `worker/ai_thread.rs`, `worker/ai_reads.rs` | panggil AI di thread sendiri (flag cancel); alat baca AI di koneksi milik AI |
+
+### Tab data — `ui/views/data`
+| Fungsi | File | Kegunaan |
+|---|---|---|
+| `DataTab::{select_cell, press_cell, extend_to, move_sel, edit_clicked, cell_range, cell_selected}`, `CellRange` | `cell_pick.rs` | blok sel: `sel` = sel aktif, `block` = dua sudut blok; pindah seleksi selalu lewat `select_cell` |
+| `DataTab::{start_edit, commit_edit, commit_fill, fill, paste, clear_cells, selection_text}` | `cell_edit.rs` | ubah satu atau banyak sel (`commit_edit` mengisi seluruh blok bila lebih dari satu sel terpilih); nilai yang tidak cocok dengan kolomnya dilewati |
+| `FieldKind::{of, read, accepts, options}`, `Clock`, `with_clock`, `with_day` | `form_fields.rs`, `field_values.rs` | tipe kolom → input, validasi teks → nilai |
+| `date_picker`, `calendar_button` | `form_calendar.rs` | kalender + jam (grid dan form view) |
+| `tsv::{line, parse}` | `tsv.rs` | isi clipboard spreadsheet (baris kosong dipertahankan, beda dengan `parse_csv`) |
 
 ### Model app — `crate::app`
 | Item | Kegunaan |

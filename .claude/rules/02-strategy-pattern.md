@@ -12,6 +12,7 @@ yang tersebar di banyak fungsi.
 | Sintaks SQL | `sql::Dialect` | `MySqlDialect`, `PgDialect`, `MssqlDialect` | `sql::dialect_for(kind)` |
 | Import koneksi dari tool lain | `transfer::conn_import::ConnImporter` | `Navicat`, `HeidiSql`, `DBeaver` | `ConnSource::importer()` |
 | Format export | `transfer::Exporter` | `DelimitedExporter` (CSV/TSV), `JsonExporter`, `SqlExporter`, `HtmlExporter`, `XlsxExporter` (Excel) | `ExportFormat::exporter()` |
+| Rekaman Server Monitor (Start/baca/Stop) | `recording::Recorder` | Live: `SampleRecorder` (PostgreSQL, SQL Server: sesi terbaru tiap detik), `MySqlLive` (statement history); Record everything: `PgRecorder` (csvlog + auto_explain), `MySqlRecorder` (general_log + performance_schema), `MssqlRecorder` (Extended Events) | `recording::recorder_for(kind, Mode)` |
 | Otak asisten AI | `ai::AiBackend` | `ClaudeCli`, `AntigravityCli`, `OpenCodeCli`, `KiroCli`, `OpenAiCompat` (proses CLI bersama di `ai::cli_process`) | `ai::backend_for(cfg, work_dir)` |
 
 Import baru punya satu format (CSV/teks) — **belum** ada trait `Importer` (YAGNI).

@@ -24,6 +24,7 @@ impl DataTab {
         self.commit_edit();
         self.form = on;
         self.row_pick = None;
+        self.block = None;
         if let (true, None, Some(r)) = (on, self.sel, self.form_row()) {
             self.sel = Some((r, 0));
         }
@@ -45,8 +46,7 @@ impl DataTab {
             RecordMove::Next => ((r + 1).min(last), None),
         };
         self.commit_edit();
-        self.sel = Some((to, col));
-        self.row_pick = None;
+        self.select_cell(to, col);
         if let Some(p) = turn {
             self.go_to_page(p);
         }

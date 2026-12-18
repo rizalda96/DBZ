@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant, SystemTime};
 
 use super::ai_reads::ai_read;
+use super::recording;
 use super::protocol::{PageQuery, Purpose, Req, Resp, TablePage};
 use crate::db::{DbError, Driver};
 use crate::domain::{first_cell, ConnConfig, ResultSet, ScriptRun, StatementRun};
@@ -12,7 +13,19 @@ use crate::transfer;
 /// How many values the filter's value dialog offers.
 const SUGGESTED_VALUES: usize = 200;
 
-pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
+/// What a worker keeps between requests.
+#[derive(Default)]
+pub(super) struct State {
+    /// The database in which a query tab set the search path and left it set: a reset
+    /// right after the script would be the session's last statement, and the Server
+    /// Monitor would show it instead of the user's query. Reset before the next request.
+    schema_left: Option<String>,
+    /// The Server Monitor's recording, on its worker.
+    recording: Option<recording::Active>,
+}
+
+pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, state: &mut State, req: Req) -> Resp {
+    reset_schema(d, state, &req);
     match req {
         Req::Connect => Resp::Connected { version: version(d, cfg) },
         Req::Databases => Resp::Databases(d.databases()),
@@ -56,7 +69,12 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
             let result = d.routine_ddl(&db, &routine);
             Resp::RoutineSource { db, name: routine.key(), result }
         }
-        Req::Query { tab, db, schema, sql, explain } => run_script(d, tab, (&db, &schema), (&sql, explain)),
+        Req::Query { tab, db, schema, sql, explain } => {
+            if d.dialect().use_schema(&schema).is_some() {
+                state.schema_left = Some(db.clone());
+            }
+            run_script(d, tab, (&db, &schema), (&sql, explain))
+        }
         Req::TableData { tab, db, page } => table_page(d, tab, &db, &page),
         Req::ColumnValues { tab, db, table, column } => {
             let sql = column_values(d.dialect(), &table, &column, SUGGESTED_VALUES);
@@ -79,6 +97,13 @@ pub(super) fn handle(d: &mut dyn Driver, cfg: &ConnConfig, req: Req) -> Resp {
         Req::DumpArchive { db, path, part } => Resp::Task(transfer::dump_archive(d, cfg, &db, &path, part)),
         Req::RestoreArchive { db, path } => Resp::Task(transfer::restore_archive(d, cfg, &db, &path)),
         Req::Users => Resp::Users(d.users()),
+        Req::Processes { hide_empty } => {
+            let sql = d.dialect().process_list(hide_empty);
+            Resp::Processes(d.first_set("", &sql))
+        }
+        Req::RecordStart(mode) => Resp::RecordStarted(recording::start(d, &mut state.recording, crate::recording::recorder_for(cfg.kind, mode))),
+        Req::RecordRead => Resp::Recorded(recording::read(d, &mut state.recording)),
+        Req::RecordStop(steps) => Resp::RecordStopped(recording::stop(d, &mut state.recording, &steps)),
         Req::AiRead { db, schema, read } => Resp::AiRead(ai_read(d, &db, &schema, read)),
     }
 }
@@ -100,13 +125,24 @@ fn run_script(d: &mut dyn Driver, tab: u64, (db, schema): (&str, &str), (sql, ex
         _ if explain => explain_statements(d, db, sql),
         _ => run_statements(d, db, sql),
     };
-    if let (Some(_), Some(reset)) = (&use_schema, dialect.reset_schema()) {
-        // The script already has its answer. A reset can only fail inside a
-        // transaction the script left aborted, and the user sees that on the next run.
-        let _ = d.query(db, reset);
-    }
     let run = ScriptRun { statements: ran.runs, started, elapsed: start.elapsed() };
     Resp::Query { tab, results: ran.sets, error: ran.error, run }
+}
+
+/// Undoes the search path a query tab left set, unless `req` is another script in the
+/// same database that sets its own.
+fn reset_schema(d: &mut dyn Driver, state: &mut State, req: &Req) {
+    let Some(db) = state.schema_left.take() else { return };
+    let sets_own = matches!(req, Req::Query { db: q, schema, .. } if *q == db && d.dialect().use_schema(schema).is_some());
+    match d.dialect().reset_schema() {
+        Some(_) if sets_own => state.schema_left = Some(db),
+        // A reset can only fail inside a transaction the script left aborted, and then
+        // the request fails with that error itself.
+        Some(reset) => {
+            let _ = d.query(&db, reset);
+        }
+        None => {}
+    }
 }
 
 /// PostgreSQL refusing everything but the end of a transaction an earlier error broke.

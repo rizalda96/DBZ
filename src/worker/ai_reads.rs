@@ -20,7 +20,14 @@ pub(super) fn ai_read(d: &mut dyn Driver, db: &str, schema: &str, read: DbRead) 
     }
 }
 
-fn select(d: &mut dyn Driver, (db, schema): (&str, &str), sql: &str) -> Result<String, DbError> {
+/// The AI is shown `MAX_ROWS`; one more tells it the result was cut.
+fn select(d: &mut dyn Driver, at: (&str, &str), sql: &str) -> Result<String, DbError> {
+    read_rows(d, at, sql, MAX_ROWS + 1).map(|sets| format_sets(&sets))
+}
+
+/// Runs a statement only if it reads, in a read-only session and transaction that is
+/// always rolled back, with at most `max` rows and a timeout.
+fn read_rows(d: &mut dyn Driver, (db, schema): (&str, &str), sql: &str, max: usize) -> Result<Vec<ResultSet>, DbError> {
     let dialect = d.dialect();
     let stmt = check_read(dialect, sql, ReadKind::Select).map_err(DbError::Invalid)?;
     read_only_session(d, db)?;
@@ -30,17 +37,16 @@ fn select(d: &mut dyn Driver, (db, schema): (&str, &str), sql: &str) -> Result<S
         let _ = d.query(db, &timeout);
     }
     d.query(db, dialect.read_only_begin())?;
-    let result = in_schema(d, (db, schema), |d| capped(d, db, &stmt));
+    let result = in_schema(d, (db, schema), |d| capped(d, db, &stmt, max));
     // Always rolled back. It can only fail on a session that is already broken, and
-    // the statement's own result is what the AI needs to see.
+    // the statement's own result is what the caller needs to see.
     let _ = d.query(db, "ROLLBACK");
-    result.map(|sets| format_sets(&sets))
+    result
 }
 
-/// Runs `stmt` asking the server for one row more than the AI is shown, so the text
-/// can say it was cut.
-fn capped(d: &mut dyn Driver, db: &str, stmt: &str) -> Result<Vec<ResultSet>, DbError> {
-    match d.dialect().cap_rows(stmt, MAX_ROWS + 1) {
+/// Runs `stmt` with the server returning at most `max` rows.
+fn capped(d: &mut dyn Driver, db: &str, stmt: &str, max: usize) -> Result<Vec<ResultSet>, DbError> {
+    match d.dialect().cap_rows(stmt, max) {
         CapRows::Wrapped(sql) => d.query(db, &sql),
         CapRows::Session { on, off } => {
             d.query(db, &on)?;

@@ -8,11 +8,11 @@ use crate::worker::Req;
 
 impl Dbz {
     /// Brings tab `i` (0-based) to the front.
-    fn focus_tab(&mut self, i: usize) {
+    pub(super) fn focus_tab(&mut self, i: usize) {
         self.ws.active = i + 1;
     }
 
-    fn push_tab(&mut self, tab: Tab) {
+    pub(super) fn push_tab(&mut self, tab: Tab) {
         self.ws.tabs.push(tab);
         self.ws.active = self.ws.tabs.len();
     }

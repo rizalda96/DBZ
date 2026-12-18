@@ -1,6 +1,7 @@
 //! SQL Server (T-SQL) syntax.
 
 use super::batches::split_batches;
+use super::process_list;
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, Explain, SqlTemplates, TableChange};
 use super::database::DbScript;
 use super::mssql_alter as alter;
@@ -138,6 +139,10 @@ impl Dialect for MssqlDialect {
 
     fn dump_epilogue(&self) -> &'static str {
         ""
+    }
+
+    fn process_list(&self, hide_empty: bool) -> String {
+        process_list::mssql(hide_empty)
     }
 
     fn templates(&self) -> &'static SqlTemplates {

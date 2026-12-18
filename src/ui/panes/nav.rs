@@ -5,7 +5,6 @@ use eframe::egui::{self, RichText, Ui};
 use super::object_menus::{db_menu, object_menu, open_act, refresh_item, DbTarget};
 use super::search::{self, SearchBox};
 use crate::app::{Act, ConnState, ConnStatus, DbState, FolderRef, ObjMode, ObjRef, Sel, Workspace};
-use crate::domain::DbKind;
 use crate::ui::icons::Icon;
 use crate::ui::theme::{kind_color, pal};
 use crate::ui::widgets::{context_menu, menu_item, tree_row, TreeItem};
@@ -40,7 +39,7 @@ fn no_connections(ui: &mut Ui, acts: &mut Vec<Act>) {
     ui.vertical_centered(|ui| {
         ui.label(RichText::new("No connections yet").color(pal().muted));
         if ui.button("New Connection…").clicked() {
-            acts.push(Act::NewConn(DbKind::MySql));
+            acts.push(Act::NewConn);
         }
     });
 }

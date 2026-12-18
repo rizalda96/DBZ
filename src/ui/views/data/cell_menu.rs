@@ -8,6 +8,7 @@ use crate::app::Act;
 #[derive(Clone, Copy)]
 pub(super) enum CellCmd {
     Edit,
+    FillSelection,
     SetNull,
     SetEmpty,
     Copy,
@@ -22,10 +23,15 @@ const EDIT_ITEMS: [(&str, CellCmd); 3] = [("Edit Cell", CellCmd::Edit), ("Set to
 const COPY_ITEMS: [(&str, CellCmd); 3] = [("Copy", CellCmd::Copy), ("Copy as INSERT Statement", CellCmd::CopyInsert), ("Filter by This Value", CellCmd::Filter)];
 const ROW_ITEMS: [(&str, CellCmd); 2] = [("Add Record", CellCmd::AddRow), ("Delete Record", CellCmd::DeleteRow)];
 
-/// Draws the menu; returns the chosen command.
-pub(super) fn show(ui: &mut Ui, editable: bool) -> Option<CellCmd> {
+/// Draws the menu; returns the chosen command. With `many` cells selected one value can
+/// go to all of them.
+pub(super) fn show(ui: &mut Ui, editable: bool, many: bool) -> Option<CellCmd> {
     let mut chosen = None;
     if editable {
+        if many && ui.button("Fill Selection…").clicked() {
+            chosen = Some(CellCmd::FillSelection);
+            ui.close();
+        }
         chosen = chosen.or(items(ui, &EDIT_ITEMS));
         ui.separator();
     }
@@ -53,21 +59,22 @@ fn items(ui: &mut Ui, list: &[(&str, CellCmd)]) -> Option<CellCmd> {
     chosen
 }
 
+/// Runs a command of the menu opened on cell (`r`, `c`), which is inside the selection:
+/// setting and copying values and deleting records act on all of it.
 pub(super) fn apply(ui: &Ui, t: &mut DataTab, (r, c): (usize, usize), cmd: CellCmd, acts: &mut Vec<Act>) {
     match cmd {
         CellCmd::Edit => t.start_edit(r, c),
-        CellCmd::SetNull => t.rows[r].cur[c] = None,
-        CellCmd::SetEmpty => t.rows[r].cur[c] = Some(String::new()),
-        CellCmd::Copy if t.row_picked(r) => ui.ctx().copy_text(t.rows_text(&t.target_rows())),
-        CellCmd::Copy => ui.ctx().copy_text(t.rows[r].cur[c].clone().unwrap_or_default()),
+        CellCmd::FillSelection => t.start_fill(r, c),
+        CellCmd::SetNull => t.fill(&None),
+        CellCmd::SetEmpty => t.fill(&Some(String::new())),
+        CellCmd::Copy => ui.ctx().copy_text(t.selection_text().unwrap_or_default()),
         CellCmd::CopyInsert => ui.ctx().copy_text(t.insert_sql(r)),
         CellCmd::Filter => {
             t.filter_by(r, c);
             reload(t, acts);
         }
         CellCmd::AddRow => t.add_row(),
-        CellCmd::DeleteRow if t.row_picked(r) => t.delete_rows(&t.target_rows(), false),
-        CellCmd::DeleteRow => t.delete_rows(&[r], false),
+        CellCmd::DeleteRow => t.delete_rows(&t.target_rows(), false),
         CellCmd::Refresh => reload(t, acts),
     }
 }

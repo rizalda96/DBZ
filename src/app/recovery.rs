@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Dbz, Dialog, Tab, Workspace};
+use super::{Dbz, Dialog, Sel, Tab, Workspace};
 use crate::domain::DbKind;
 
 /// How often the open queries are compared with the file.
@@ -133,7 +133,32 @@ impl Dbz {
         q.title = e.title;
         q.saved_name = e.saved_name;
         q.dirty = true;
+        let (db, schema) = (q.db.clone(), q.schema.clone());
         self.push_editor_tab(Tab::Query(q));
+        self.reveal_db(cid, db, schema);
+    }
+
+    /// Opens the tree down to `db` and `schema` (if any) and selects it: now, or when
+    /// the connection has listed its databases.
+    fn reveal_db(&mut self, cid: u64, db: String, schema: String) {
+        let Some(c) = self.ws.conn_mut(cid) else { return };
+        c.reveal = Some((db, schema));
+        self.reveal_pending(cid);
+    }
+
+    /// What `reveal_db` asked for, once the databases are listed; a database that is
+    /// gone is skipped. The active tab stays: the reopened queries keep the focus.
+    pub(super) fn reveal_pending(&mut self, cid: u64) {
+        let Some(c) = self.ws.conn_mut(cid).filter(|c| !c.dbs.is_empty()) else { return };
+        let Some((db, schema)) = c.reveal.take().filter(|(db, _)| c.db(db).is_some()) else { return };
+        self.open_db(cid, db.clone());
+        if schema.is_empty() {
+            return;
+        }
+        if let Some(d) = self.ws.db_mut(cid, &db) {
+            d.open_schemas.insert(schema.clone());
+        }
+        self.ws.sel = Sel::in_schema(cid, db, Some(schema), None);
     }
 }
 

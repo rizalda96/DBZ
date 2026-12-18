@@ -50,8 +50,8 @@ fn token_at(rest: &str, c: char) -> (usize, Kind) {
     if rest.starts_with("--") {
         return (rest.find('\n').unwrap_or(rest.len()), Kind::LineComment);
     }
-    if rest.starts_with("/*") {
-        return (rest[2..].find("*/").map_or(rest.len(), |i| i + 4), Kind::Other);
+    if let Some(comment) = rest.strip_prefix("/*") {
+        return (comment.find("*/").map_or(rest.len(), |i| i + 4), Kind::Other);
     }
     match c {
         '\'' | '"' | '`' => (quoted_len(rest, c), Kind::Quoted),

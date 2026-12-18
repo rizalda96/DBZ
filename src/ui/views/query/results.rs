@@ -17,19 +17,22 @@ pub(super) fn panel(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
         .default_size(280.0)
         .min_size(80.0)
         .frame(egui::Frame::new().fill(pal().surface).stroke(Stroke::new(1.0, pal().border)))
-        .show(ui, |ui| {
-            tabs_bar(ui, t, acts);
-            if t.view == 0 {
-                message(ui, t);
-            } else if t.view == SUMMARY_VIEW {
-                summary_view::show(ui, t);
-            } else if let Some(rs) = t.results.get(t.view - 1) {
-                let sorted = t.sorted();
-                if let Some(col) = result_grid(ui, ("qgrid", t.id, t.view), rs, &mut t.grid_sel, Sorting::ByHeader(sorted)) {
-                    t.sort_by(col);
-                }
-            }
-        });
+        .show(ui, |ui| contents(ui, t, acts));
+}
+
+/// Message, Summary and one tab per result set, with the shown one under them.
+pub(super) fn contents(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
+    tabs_bar(ui, t, acts);
+    if t.view == 0 {
+        message(ui, t);
+    } else if t.view == SUMMARY_VIEW {
+        summary_view::show(ui, t);
+    } else if let Some(rs) = t.results.get(t.view - 1) {
+        let sorted = t.sorted();
+        if let Some(col) = result_grid(ui, ("qgrid", t.id, t.view), rs, &mut t.grid_sel, Sorting::ByHeader(sorted)) {
+            t.sort_by(col);
+        }
+    }
 }
 
 fn tabs_bar(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {

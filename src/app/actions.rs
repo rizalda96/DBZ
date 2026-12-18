@@ -2,7 +2,7 @@
 
 use super::recovery::RecoveryEntry;
 use super::state::{ObjMode, Sel};
-use crate::domain::{AiConfig, ConnConfig, DbKind, RelationKind, RoutineInfo};
+use crate::domain::{AiConfig, ConnConfig, RelationKind, RoutineInfo};
 use crate::transfer::{ArchivePart, ConnSource, ExportSource};
 use crate::ui::theme::ThemePref;
 use crate::worker::Req;
@@ -38,7 +38,8 @@ pub enum Act {
     CloseConn(u64),
     ToggleConn(u64),
     EditConn(u64),
-    NewConn(DbKind),
+    /// The New Connection window, at its first step: the kind of server.
+    NewConn,
     DupConn(u64),
     DeleteConn(u64),
     RefreshConn(u64),
@@ -57,6 +58,12 @@ pub enum Act {
     /// Adds the connections of the backup at `path` that aren't in the list yet.
     RestoreConns { path: String, passphrase: String },
     LoadUsers(u64),
+    /// The connection's Server Monitor tab: the queries running on the server.
+    OpenMonitor(u64),
+    /// Server Monitor tab `id`: Start (Live, or Record everything after a confirmation).
+    RecordStart(u64),
+    /// Server Monitor tab `id`: Stop recording and put the server back.
+    RecordStop(u64),
     // databases
     ToggleDb(u64, String),
     OpenDb(u64, String),
@@ -177,4 +184,8 @@ pub enum Confirm {
     DropRoutine(ObjRef, RoutineInfo),
     CloseDirtyTab(usize),
     CloseDirtyTabs(Vec<u64>),
+    /// Server Monitor tab id.
+    StartRecording(u64),
+    /// Connection id: Stop a recording DBZ left on when it closed.
+    StopLeftover(u64),
 }

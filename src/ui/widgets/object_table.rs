@@ -131,7 +131,7 @@ fn band(ui: &Ui, blank: &Response, shown: &[(usize, Rect)]) -> Option<TableEv> {
     ui.painter().rect(area, 0.0, pal().accent.gamma_multiply(0.15), Stroke::new(1.0, pal().accent), StrokeKind::Inside);
     let mut covered = shown.iter().filter(|(_, r)| r.max.y > area.min.y && r.min.y < area.max.y).map(|(i, _)| *i);
     let first = covered.next()?;
-    Some(TableEv::Band(first, covered.last().unwrap_or(first)))
+    Some(TableEv::Band(first, covered.next_back().unwrap_or(first)))
 }
 
 fn header(ui: &mut Ui, label: &str) {

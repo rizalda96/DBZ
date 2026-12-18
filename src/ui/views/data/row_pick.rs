@@ -3,7 +3,7 @@
 
 use std::ops::RangeInclusive;
 
-use super::DataTab;
+use super::{tsv, DataTab};
 
 impl DataTab {
     /// The picked rows, first to last.
@@ -24,7 +24,9 @@ impl DataTab {
             (None, Some((sr, _))) if extend => sr,
             _ => r,
         };
+        self.block = None;
         self.row_pick = Some((anchor, r));
+        self.take_keys = true;
         let col = self.sel.map_or(0, |(_, c)| c);
         self.sel = Some((r, col));
     }
@@ -33,17 +35,15 @@ impl DataTab {
     pub fn pick_all_rows(&mut self) {
         let Some(last) = self.rows.len().checked_sub(1) else { return };
         self.commit_edit();
+        self.block = None;
         self.row_pick = Some((0, last));
+        self.take_keys = true;
         self.sel = Some((0, self.sel.map_or(0, |(_, c)| c)));
     }
 
-    /// What Delete and Copy act on: the picked rows, else the selected cell's row.
+    /// What Delete Record acts on: the picked rows, else the rows of the selected cells.
     pub fn target_rows(&self) -> Vec<usize> {
-        match (self.picked_rows(), self.sel) {
-            (Some(p), _) => p.collect(),
-            (None, Some((r, _))) => vec![r],
-            (None, None) => vec![],
-        }
+        self.picked_rows().or_else(|| self.cell_range().map(|b| b.rows)).map_or_else(Vec::new, |rows| rows.collect())
     }
 
     /// [`DataTab::delete_row`] for each of `rows`, last first so new rows going away
@@ -55,6 +55,7 @@ impl DataTab {
             self.delete_row(r, toggle);
         }
         self.row_pick = None;
+        self.block = None;
         if self.sel.is_some_and(|(r, _)| r >= self.rows.len()) {
             self.sel = None;
         }
@@ -62,7 +63,7 @@ impl DataTab {
 
     /// The rows as tab-separated lines (NULL as empty), for the clipboard.
     pub fn rows_text(&self, rows: &[usize]) -> String {
-        let line = |r: &usize| self.rows[*r].cur.iter().map(|c| c.as_deref().unwrap_or("")).collect::<Vec<_>>().join("\t");
+        let line = |r: &usize| tsv::line(self.rows[*r].cur.iter());
         rows.iter().filter(|r| **r < self.rows.len()).map(line).collect::<Vec<_>>().join("\n")
     }
 }

@@ -3,9 +3,8 @@
 use eframe::egui::{self, Ui};
 
 use crate::app::{Act, ObjMode, Workspace};
-use crate::domain::DbKind;
 use crate::ui::icons::Icon;
-use crate::ui::widgets::{menu_style, ribbon_btn, ribbon_sep};
+use crate::ui::widgets::{ribbon_btn, ribbon_sep};
 
 const OBJECT_MODES: [(ObjMode, &str); 4] = [(ObjMode::Tables, "Table"), (ObjMode::Views, "View"), (ObjMode::Functions, "Function"), (ObjMode::Users, "User")];
 const FILE_MODES: [(ObjMode, &str); 2] = [(ObjMode::Queries, "Query"), (ObjMode::Backups, "Backup")];
@@ -43,16 +42,9 @@ fn ai_button(ui: &mut Ui, (open, busy): (bool, bool), acts: &mut Vec<Act>) {
 }
 
 fn connection_button(ui: &mut Ui, acts: &mut Vec<Act>) {
-    let r = ribbon_btn(ui, Icon::Connection, "Connection", false, true);
-    egui::Popup::menu(&r).style(menu_style).show(|ui| {
-        ui.set_min_width(200.0);
-        for k in DbKind::ALL {
-            if ui.button(k.label()).clicked() {
-                acts.push(Act::NewConn(k));
-                ui.close();
-            }
-        }
-    });
+    if ribbon_btn(ui, Icon::Connection, "Connection", false, true).on_hover_text("New Connection").clicked() {
+        acts.push(Act::NewConn);
+    }
 }
 
 fn mode_buttons(ui: &mut Ui, ws: &Workspace, modes: &[(ObjMode, &str)], acts: &mut Vec<Act>) {

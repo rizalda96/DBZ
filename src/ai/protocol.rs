@@ -157,10 +157,13 @@ fn cell(value: Option<&str>) -> String {
     cut
 }
 
+/// A heading of the object list and which tables go under it.
+type TableGroup = (&'static str, fn(&TableInfo) -> bool);
+
 /// Tables, views and routines of a database, one per line.
 pub fn format_objects(tables: &[TableInfo], routines: &[RoutineInfo]) -> String {
     let mut out = String::new();
-    let groups: [(&str, fn(&TableInfo) -> bool); 3] = [("Tables", |t| !t.is_view), ("Views", |t| t.is_view && !t.materialized), ("Materialized views", |t| t.materialized)];
+    let groups: [TableGroup; 3] = [("Tables", |t| !t.is_view), ("Views", |t| t.is_view && !t.materialized), ("Materialized views", |t| t.materialized)];
     for (title, holds) in groups {
         let names: Vec<String> = tables.iter().filter(|t| holds(t)).map(table_line).collect();
         section(&mut out, title, &names);

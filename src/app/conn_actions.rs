@@ -85,8 +85,12 @@ impl Dbz {
         }
     }
 
-    pub(super) fn new_conn(&mut self, kind: DbKind) {
-        self.dialogs.conn = Some(ConnDialog::new(None, ConnConfig::blank(self.ids.next_conn, kind)));
+    /// New Connection: the kind first, then a form with only the kind's port and user
+    /// filled in.
+    pub(super) fn new_conn(&mut self) {
+        let mut cfg = ConnConfig::blank(self.ids.next_conn, DbKind::MySql);
+        cfg.host.clear();
+        self.dialogs.conn = Some(ConnDialog::pick_kind(cfg));
     }
 
     pub(super) fn dup_conn(&mut self, cid: u64) {

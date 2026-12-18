@@ -1,7 +1,7 @@
 //! Running a script in a PostgreSQL session whose transaction an earlier error broke.
 
-use super::handle;
-use crate::worker::{Req, Resp};
+use super::{handle, State};
+use crate::worker::{PageQuery, Req, Resp};
 use crate::db::{DbError, Driver};
 use crate::domain::{ConnConfig, DbKind, FieldDef, ResultSet, RoutineInfo, TableInfo, TableParts};
 use crate::sql::{Dialect, PgDialect};
@@ -74,7 +74,7 @@ impl Driver for Session {
 fn run(d: &mut Session, sql: &str) -> Option<String> {
     let cfg = ConnConfig::blank(1, DbKind::PostgreSql);
     let req = Req::Query { tab: 1, db: "db".into(), schema: "public".into(), sql: sql.into(), explain: false };
-    match handle(d, &cfg, req) {
+    match handle(d, &cfg, &mut State::default(), req) {
         Resp::Query { error, .. } => error.map(|(stmt, e)| format!("{stmt}: {e}")),
         _ => panic!("not a query reply"),
     }
@@ -103,4 +103,29 @@ fn other_statements_in_a_broken_transaction_still_report_why() {
     let mut d = Session { log: vec![], aborted: true, in_txn: true, fail: None };
     let e = run(&mut d, "SELECT 1;\nROLLBACK;").expect("an error");
     assert!(e.starts_with("SELECT 1") && e.contains("current transaction is aborted"), "{e}");
+}
+
+#[test]
+fn the_process_list_asks_the_server_for_its_sessions() {
+    let mut d = Session { log: vec![], aborted: false, in_txn: false, fail: None };
+    let cfg = ConnConfig::blank(1, DbKind::PostgreSql);
+    assert!(matches!(handle(&mut d, &cfg, &mut State::default(), Req::Processes { hide_empty: true }), Resp::Processes(Ok(_))));
+    assert_eq!(d.log, [PG.process_list(true)]);
+}
+
+/// The Server Monitor shows a session's last statement, so that is the user's query
+/// until other work on the connection needs the search path back.
+#[test]
+fn the_search_path_is_reset_when_other_work_comes_not_after_the_query() {
+    let mut d = Session { log: vec![], aborted: false, in_txn: false, fail: None };
+    let (cfg, mut state) = (ConnConfig::blank(1, DbKind::PostgreSql), State::default());
+    let query = |sql: &str| Req::Query { tab: 1, db: "db".into(), schema: "public".into(), sql: sql.into(), explain: false };
+    handle(&mut d, &cfg, &mut state, query("SELECT 1"));
+    assert!(d.log.last().is_some_and(|s| s.starts_with("SELECT 1")), "{:?}", d.log);
+    handle(&mut d, &cfg, &mut state, query("SELECT 2"));
+    assert!(d.log.last().is_some_and(|s| s.starts_with("SELECT 2")), "{:?}", d.log);
+    handle(&mut d, &cfg, &mut state, Req::TableData { tab: 2, db: "db".into(), page: PageQuery { table: "t".into(), filter: String::new(), order: None, limit: 10, offset: 0 } });
+    let reset = d.log.iter().position(|s| s == "RESET search_path").expect("a reset");
+    assert_eq!(d.log.iter().filter(|s| *s == "RESET search_path").count(), 1, "{:?}", d.log);
+    assert!(d.log[reset - 1].starts_with("SELECT 2") && d.log.len() > reset + 1, "before the page, after the query: {:?}", d.log);
 }

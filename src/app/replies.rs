@@ -64,8 +64,9 @@ impl Dbz {
             Resp::Exec { tab, db, result, purpose } => self.exec_done(cid, (tab, db), result, purpose),
             Resp::DbChoices(r) => self.db_choices(cid, r),
             Resp::Task(r) => self.task_done(cid, r),
-            // Only the AI's own connection answers these, and `ai_poll` reads that one.
-            Resp::AiRead(_) => {}
+            // Only the AI's and the Server Monitor's own connections answer these, and
+            // `ai_poll` and `monitor_poll` read those.
+            Resp::AiRead(_) | Resp::Processes(_) | Resp::RecordStarted(_) | Resp::Recorded(_) | Resp::RecordStopped(_) => {}
             Resp::Users(r) => {
                 if let Some(c) = self.ws.conn_mut(cid) {
                     c.users = Some(r);
@@ -79,6 +80,7 @@ impl Dbz {
         c.status = ConnStatus::Open;
         c.version = version;
         self.status = format!("Connected to {}", c.cfg.name);
+        self.offer_leftover(cid);
     }
 
     /// Closes the "please wait" window of a task on `cid`.
@@ -117,6 +119,8 @@ impl Dbz {
                     v.query.running = false;
                     v.saving = false;
                 }
+                // It has a connection of its own.
+                Tab::Monitor(_) => {}
             }
         }
         self.alert(format!("Can't connect to \"{}\"", name), msg);
@@ -129,6 +133,7 @@ impl Dbz {
             let mut old: Vec<DbState> = std::mem::take(&mut c.dbs);
             c.dbs = list.into_iter().map(|n| old.iter().position(|d| d.name == n).map(|i| old.remove(i)).unwrap_or_else(|| DbState::new(n))).collect();
         }
+        self.reveal_pending(cid);
     }
 
     fn tables(&mut self, cid: u64, db: &str, r: Result<Vec<TableInfo>, DbError>) {
@@ -299,6 +304,8 @@ impl Dbz {
             d.sel = None;
         }
         d.row_pick = None;
+        d.block = None;
+        d.notice = None;
     }
 
     fn task_done(&mut self, cid: u64, r: Result<String, DbError>) {

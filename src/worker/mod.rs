@@ -5,15 +5,16 @@ mod ai_reads;
 mod ai_thread;
 mod handlers;
 mod protocol;
+mod recording;
 
 pub use ai_thread::{ask_ai, list_ai_models, AiAsk, AiReply};
-pub use protocol::{PageQuery, Purpose, Reply, Req, Resp, TablePage};
+pub use protocol::{PageQuery, Purpose, Reply, Req, Resp, Started, TablePage};
 
 /// One request answered on the caller's own driver, for tests that need the worker's
 /// exact queries.
 #[cfg(test)]
 pub fn answer(d: &mut dyn crate::db::Driver, cfg: &ConnConfig, req: Req) -> Resp {
-    handlers::handle(d, cfg, req)
+    handlers::handle(d, cfg, &mut handlers::State::default(), req)
 }
 
 use std::sync::mpsc::{Receiver, Sender};
@@ -52,8 +53,9 @@ fn run(cfg: ConnConfig, rx: Receiver<Req>, reply: ReplyTo) {
         Ok(d) => d,
         Err(e) => return reply.send(cfg.id, Resp::ConnectFailed(e)),
     };
-    reply.send(cfg.id, handlers::handle(driver.as_mut(), &cfg, first));
+    let mut state = handlers::State::default();
+    reply.send(cfg.id, handlers::handle(driver.as_mut(), &cfg, &mut state, first));
     while let Ok(req) = rx.recv() {
-        reply.send(cfg.id, handlers::handle(driver.as_mut(), &cfg, req));
+        reply.send(cfg.id, handlers::handle(driver.as_mut(), &cfg, &mut state, req));
     }
 }

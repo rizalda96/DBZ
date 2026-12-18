@@ -17,8 +17,10 @@ impl eframe::App for Dbz {
     }
 
     /// Closing with unsaved queries open keeps them for the Recovery dialog.
+    /// Recordings still on are stopped, so the server does not go on logging.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.autosave_now();
+        self.stop_recordings_before_exit();
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -35,6 +37,8 @@ impl eframe::App for Dbz {
         for a in acts {
             self.do_act(a);
         }
+        self.monitor_step(&ctx);
+        self.recording_step(&ctx);
         self.screenshot_step(&ctx);
         self.autosave_step(&ctx);
         if self.ai.busy.is_some() {
@@ -135,6 +139,7 @@ impl Dbz {
             Tab::Design(t) => views::design_view(ui, t, acts),
             Tab::MatView(t) => views::matview_view(ui, t, acts),
             Tab::View(t) => views::view_def_view(ui, t, acts),
+            Tab::Monitor(t) => views::monitor_view(ui, t, acts),
         }
     }
 
@@ -161,7 +166,8 @@ impl Dbz {
         }
     }
 
-    /// Ctrl+Q new query, Ctrl+W close tab, F5 refresh (or reload the data tab), Ctrl+F search.
+    /// Ctrl+Q new query, Ctrl+W close tab, F5 refresh (or reload the data tab or the
+    /// server monitor), Ctrl+F search.
     fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.search_shortcut(ctx);
         let (q, w, f5) = ctx.input_mut(|i| {
@@ -185,6 +191,7 @@ impl Dbz {
         let active = self.ws.active;
         match active.checked_sub(1).and_then(|i| self.ws.tabs.get_mut(i)) {
             Some(Tab::Data(d)) => acts.push(Act::Send(d.cid, d.reload_req())),
+            Some(Tab::Monitor(m)) => m.refresh_now(),
             _ => acts.extend(self.ws.refresh_acts()),
         }
     }

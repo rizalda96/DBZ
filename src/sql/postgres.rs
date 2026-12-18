@@ -1,5 +1,6 @@
 //! PostgreSQL syntax.
 
+use super::process_list;
 use super::dialect::{create_table_head, default_expr, CapRows, Dialect, SqlTemplates, TableChange};
 use super::diff::{diff, ColumnDiff};
 use super::parts::{ConstraintKind, DesignerCaps};
@@ -189,6 +190,10 @@ impl Dialect for PgDialect {
 
     fn dump_epilogue(&self) -> &'static str {
         ""
+    }
+
+    fn process_list(&self, hide_empty: bool) -> String {
+        process_list::postgres(hide_empty)
     }
 
     fn templates(&self) -> &'static SqlTemplates {

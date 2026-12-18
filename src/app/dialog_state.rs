@@ -40,11 +40,21 @@ pub struct ConnDialog {
     pub page: usize,
     pub test: Option<Result<String, String>>,
     pub test_id: Option<u64>,
+    /// A new connection's first step: picking the kind of server.
+    pub choosing_kind: bool,
+    /// The search box of that step.
+    pub kind_filter: String,
 }
 
 impl ConnDialog {
+    /// Edit Connection: straight to the form.
     pub fn new(editing: Option<u64>, cfg: ConnConfig) -> Self {
-        ConnDialog { editing, cfg, page: 0, test: None, test_id: None }
+        ConnDialog { editing, cfg, page: 0, test: None, test_id: None, choosing_kind: false, kind_filter: String::new() }
+    }
+
+    /// New Connection: the kind first, then the form with `cfg`.
+    pub fn pick_kind(cfg: ConnConfig) -> Self {
+        ConnDialog { choosing_kind: true, ..ConnDialog::new(None, cfg) }
     }
 }
 

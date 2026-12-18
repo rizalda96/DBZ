@@ -59,8 +59,10 @@ fn record_buttons(ui: &mut Ui, t: &mut DataTab, editable: bool, save_key: bool, 
         t.delete_rows(&targets, true);
     }
     let dirty = t.dirty();
-    let apply = icon_btn(ui, Icon::Check, "Apply changes (Ctrl+S)", dirty && !t.saving).clicked();
-    if apply || (save_key && dirty) {
+    // What is being typed counts: it is stored first.
+    let pending = dirty || t.editing.is_some();
+    let apply = icon_btn(ui, Icon::Check, "Apply changes (Ctrl+S)", pending && !t.saving).clicked();
+    if apply || (save_key && pending) {
         save(t, acts);
     }
     if icon_btn(ui, Icon::Discard, "Discard changes", dirty).clicked() {
@@ -72,7 +74,11 @@ fn record_buttons(ui: &mut Ui, t: &mut DataTab, editable: bool, save_key: bool, 
 }
 
 fn save(t: &mut DataTab, acts: &mut Vec<Act>) {
-    t.commit_edit();
+    // A value its column can't hold was refused; say so instead of saving without it.
+    if !t.commit_edit() {
+        return;
+    }
+    t.take_keys = !t.form;
     let stmts = t.change_statements();
     if stmts.is_empty() {
         return;
@@ -166,7 +172,8 @@ fn page_size_menu(ui: &mut Ui, t: &mut DataTab, acts: &mut Vec<Act>) {
     });
 }
 
-/// The last SQL on the left; the record counter and the refresh time on the right.
+/// On the left what the keys do now or the last change did, else the last SQL; on the
+/// right the record counter and the refresh time.
 fn status(ui: &mut Ui, t: &DataTab) {
     let small = |text: String| RichText::new(text).size(11.5).color(pal().muted);
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -177,7 +184,11 @@ fn status(ui: &mut Ui, t: &DataTab) {
         ui.add_space(24.0);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             ui.add_space(4.0);
-            ui.add(egui::Label::new(small(t.last_sql.clone()).monospace()).truncate());
+            let text = match t.edit_hint().or_else(|| t.notice.clone()) {
+                Some(note) => small(note).color(pal().accent),
+                None => small(t.last_sql.clone()).monospace(),
+            };
+            ui.add(egui::Label::new(text).truncate());
         });
     });
 }

@@ -123,7 +123,7 @@ fn a_nan_scroll_position_heals() {
 }
 
 /// The texts drawn, with where, after a few frames with `events` in the first.
-fn placed(ctx: &egui::Context, t: &mut DataTab, events: Vec<Event>) -> Vec<(String, Pos2)> {
+pub(super) fn placed(ctx: &egui::Context, t: &mut DataTab, events: Vec<Event>) -> Vec<(String, Pos2)> {
     let mut events = Some(events);
     let mut texts = vec![];
     for _ in 0..3 {
@@ -183,7 +183,7 @@ fn the_form_shows_one_record_and_edits_it() {
     assert!(names.iter().any(|s| s == "r1c1") && names.iter().any(|s| s == "Record 2 of 5 in page 1"), "{names:?}");
 }
 
-fn click_at(at: Pos2) -> Vec<Event> {
+pub(super) fn click_at(at: Pos2) -> Vec<Event> {
     let b = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
     vec![Event::PointerMoved(at), b(true), b(false)]
 }

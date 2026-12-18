@@ -105,6 +105,10 @@ pub trait Dialect: Sync {
     fn drop_trigger(&self, table: &str, name: &str) -> String;
     /// Statements that turn the `old` storage options into the `new` ones.
     fn table_options(&self, table: &str, old: &TableOptions, new: &TableOptions) -> Vec<String>;
+    /// The server's sessions and what each runs, as Id, User, Host, Database, State,
+    /// Started, Seconds and Query, longest first; the session asking is left out. With
+    /// `hide_empty`, only sessions that have a statement to show (running or last run).
+    fn process_list(&self, hide_empty: bool) -> String;
 
     /// Makes unqualified names in a query resolve in `schema` first; None on servers
     /// without schemas.
@@ -112,8 +116,9 @@ pub trait Dialect: Sync {
         None
     }
 
-    /// Undoes [`Dialect::use_schema`] once the query has run, so other work on the
-    /// same connection sees the usual names again.
+    /// Undoes [`Dialect::use_schema`] before other work on the same connection, so it
+    /// sees the usual names again. The worker waits for that work, so the query stays
+    /// the session's last statement in the Server Monitor.
     fn reset_schema(&self) -> Option<&'static str> {
         None
     }

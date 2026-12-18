@@ -18,9 +18,11 @@ mod exec_replies;
 mod file_actions;
 mod frame;
 mod matview_actions;
+mod monitor;
 mod multi_select;
 mod view_actions;
 mod persistence;
+mod recording;
 mod recovery;
 mod replies;
 mod routine_actions;
@@ -48,6 +50,8 @@ use crate::ui::style::setup_style;
 use crate::worker::{Reply, ReplyTo, Req};
 use ai_actions::AiRuntime;
 use persistence::{Settings, Store};
+use monitor::MonitorLink;
+use recording::Recordings;
 use recovery::Autosave;
 use screenshot::Screenshot;
 
@@ -75,6 +79,10 @@ pub struct Dbz {
     settings: Settings,
     ai: AiChat,
     ai_rt: AiRuntime,
+    /// The own connections of the Server Monitor tabs, by tab id.
+    monitors: HashMap<u64, MonitorLink>,
+    /// The servers the Server Monitor records.
+    recordings: Recordings,
     status: String,
     ids: Ids,
     shot: Option<Screenshot>,
@@ -105,6 +113,8 @@ impl Dbz {
             settings,
             ai: AiChat::default(),
             ai_rt: AiRuntime::new(),
+            monitors: HashMap::new(),
+            recordings: Recordings::default(),
             status: "Ready".into(),
             ids: Ids { next_conn, next_tab: 1, query_counter: 0 },
             splash: screenshot.is_none().then(Instant::now),

@@ -1,5 +1,5 @@
-//! What kind of input each column gets in the form view, from its type, and the date
-//! and number rules those inputs use. No egui here.
+//! What kind of input each column gets in the grid and the form view, from its type, and
+//! the date and number rules those inputs use. No egui here.
 
 use crate::domain::{DbKind, FieldDef};
 
@@ -22,16 +22,24 @@ pub enum FieldKind {
     /// Long text over several lines (text, JSON, XML).
     Long,
     Text,
+    /// Set by the server; it can't be written.
+    ReadOnly,
 }
 
 impl FieldKind {
-    /// The kind for column `f`; a column DBZ doesn't know the type of is text.
-    pub fn of(f: Option<&FieldDef>) -> FieldKind {
+    /// The kind for column `f` on a `db` server; a column DBZ doesn't know the type of is text.
+    pub fn of(db: DbKind, f: Option<&FieldDef>) -> FieldKind {
         let Some(f) = f else { return FieldKind::Text };
         let ty = f.ty.trim().to_ascii_lowercase();
         let base = ty.trim_end_matches(" unsigned").trim_end_matches(" zerofill").trim();
         match base {
-            "boolean" | "bool" | "bit" => FieldKind::Bool,
+            // Not a time: SQL Server's row version, which it sets itself.
+            "timestamp" | "rowversion" if db == DbKind::SqlServer => FieldKind::ReadOnly,
+            "boolean" | "bool" => FieldKind::Bool,
+            // Elsewhere a string of bits, which takes neither `t` nor a quoted `1`.
+            "bit" if db == DbKind::SqlServer => FieldKind::Bool,
+            // Shown with its currency sign and thousands separators.
+            "money" if db == DbKind::PostgreSql => FieldKind::Text,
             "tinyint" if f.length.trim() == "1" => FieldKind::Bool,
             "integer" | "int" | "int2" | "int4" | "int8" | "smallint" | "bigint" | "tinyint" | "mediumint" | "serial" | "bigserial" | "smallserial" | "year" => FieldKind::Integer,
             "numeric" | "decimal" | "real" | "double precision" | "double" | "float" | "float4" | "float8" | "money" | "smallmoney" => FieldKind::Decimal,
@@ -165,17 +173,20 @@ pub fn with_day(value: &str, day: Day, kind: &FieldKind) -> String {
 #[cfg(test)]
 mod tests {
     use super::{add_months, first_weekday, with_day, Day, FieldKind};
-    use crate::domain::FieldDef;
+    use crate::domain::{DbKind, FieldDef};
 
     fn kind(ty: &str, length: &str) -> FieldKind {
-        FieldKind::of(Some(&FieldDef { ty: ty.into(), length: length.into(), ..Default::default() }))
+        kind_on(DbKind::MySql, ty, length)
+    }
+
+    fn kind_on(db: DbKind, ty: &str, length: &str) -> FieldKind {
+        FieldKind::of(db, Some(&FieldDef { ty: ty.into(), length: length.into(), ..Default::default() }))
     }
 
     #[test]
     fn each_server_type_gets_its_input() {
         for (ty, len, want) in [
             ("boolean", "", FieldKind::Bool),
-            ("bit", "", FieldKind::Bool),
             ("tinyint", "1", FieldKind::Bool),
             ("tinyint", "4", FieldKind::Integer),
             ("int unsigned", "11", FieldKind::Integer),
@@ -195,7 +206,17 @@ mod tests {
             assert_eq!(kind(ty, len), want, "{ty}({len})");
         }
         assert_eq!(kind("enum", "'a','b''c',''"), FieldKind::Choice(vec!["a".into(), "b'c".into(), String::new()]));
-        assert_eq!(FieldKind::of(None), FieldKind::Text);
+        assert_eq!(FieldKind::of(DbKind::MySql, None), FieldKind::Text);
+    }
+
+    #[test]
+    fn the_same_type_name_means_different_things_per_server() {
+        assert_eq!(kind_on(DbKind::SqlServer, "timestamp", ""), FieldKind::ReadOnly);
+        assert_eq!(kind_on(DbKind::PostgreSql, "timestamp", ""), FieldKind::DateTime);
+        assert_eq!(kind_on(DbKind::SqlServer, "bit", ""), FieldKind::Bool);
+        assert_eq!(kind_on(DbKind::PostgreSql, "bit", "8"), FieldKind::Text);
+        assert_eq!(kind_on(DbKind::PostgreSql, "money", ""), FieldKind::Text);
+        assert_eq!(kind_on(DbKind::SqlServer, "money", ""), FieldKind::Decimal);
     }
 
     #[test]

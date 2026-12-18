@@ -72,8 +72,7 @@ impl DataTab {
 
     fn go_to_hit(&mut self, (r, c): Pos) {
         self.commit_edit();
-        self.sel = Some((r, c));
-        self.row_pick = None;
+        self.select_cell(r, c);
         self.scroll_to = Some(r);
         self.find.reveal = true;
     }
@@ -149,7 +148,7 @@ mod tests {
         t.find_first();
         assert_eq!(t.sel, Some((1, 0)));
         t.start_edit(1, 0);
-        t.editing.as_mut().unwrap().text = "z".into();
+        t.editing.as_mut().unwrap().set(Some("z".into()));
         t.commit_edit();
         t.refresh_find();
         assert_eq!(t.find_status(), "1 match");

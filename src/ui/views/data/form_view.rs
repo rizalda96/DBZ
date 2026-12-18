@@ -50,7 +50,8 @@ struct Input<'a> {
 fn field(ui: &mut Ui, t: &mut DataTab, (r, c): (usize, usize), readonly: bool) {
     let name = t.columns[c].clone();
     let def = t.fields.iter().find(|f| f.name == name);
-    let (key, nullable, kind) = (def.is_some_and(|f| f.key), !def.is_some_and(|f| f.not_null), FieldKind::of(def));
+    let (key, nullable, kind) = (def.is_some_and(|f| f.key), !def.is_some_and(|f| f.not_null), t.column_kind(c));
+    let readonly = readonly || kind == FieldKind::ReadOnly;
     let row = &t.rows[r];
     let changed = row.orig.as_ref().is_none_or(|o| o.get(c) != row.cur.get(c));
     let value = row.cur[c].clone();

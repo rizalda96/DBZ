@@ -1,6 +1,13 @@
 //! The table data tab: a filterable, sortable, editable grid with paging.
 
+#[cfg(test)]
+mod block_tests;
+mod cell_drag;
+mod cell_edit;
+mod cell_editor;
 mod cell_menu;
+mod cell_pick;
+mod field_values;
 mod filter_state;
 mod filter_view;
 mod find_bar;
@@ -13,12 +20,14 @@ mod form_view;
 #[cfg(test)]
 mod find_tests;
 mod grid;
+mod grid_keys;
 #[cfg(test)]
 mod grid_tests;
 mod row_gutter;
 mod row_pick;
 mod state;
 mod toolbar;
+mod tsv;
 mod value_dialog;
 
 pub use state::{DataTab, RowState};

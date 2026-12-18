@@ -4,6 +4,7 @@ mod ai;
 mod app;
 mod db;
 mod domain;
+mod recording;
 mod shared;
 mod sql;
 mod transfer;

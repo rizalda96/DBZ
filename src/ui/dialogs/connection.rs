@@ -3,6 +3,7 @@
 use eframe::egui::{self, vec2, RichText, Sense, Ui};
 
 use super::conn_auth::{login_rows, uses_password};
+use super::conn_kind;
 use crate::ui::widgets::win;
 use crate::app::{Act, ConnDialog};
 use crate::domain::{ConnConfig, DbKind};
@@ -15,6 +16,9 @@ pub(super) fn show(ctx: &egui::Context, d: &mut ConnDialog, acts: &mut Vec<Act>)
     let title = if d.editing.is_some() { "Edit Connection" } else { "New Connection" };
     win(title).show(ctx, |ui| {
         ui.set_width(500.0);
+        if d.choosing_kind {
+            return conn_kind::show(ui, d, acts);
+        }
         ui.horizontal(|ui| {
             for (i, l) in PAGES.iter().enumerate() {
                 if ui.selectable_label(d.page == i, *l).clicked() {
@@ -53,40 +57,14 @@ fn kind_header(ui: &mut Ui, kind: DbKind) {
 
 fn general_page(ui: &mut Ui, cfg: &mut ConnConfig) {
     ui.label("Connection Name:");
-    ui.add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0).hint_text("e.g. Local MySQL"));
-    ui.end_row();
-    ui.label("Type:");
-    let mut kind = cfg.kind;
-    egui::ComboBox::from_id_salt("kind").selected_text(kind.label()).width(300.0).show_ui(ui, |ui| {
-        for k in DbKind::ALL {
-            ui.selectable_value(&mut kind, k, k.label());
-        }
-    });
-    change_kind(cfg, kind);
+    ui.add(egui::TextEdit::singleline(&mut cfg.name).desired_width(300.0).hint_text("e.g. Production DB"));
     ui.end_row();
     server_fields(ui, cfg);
 }
 
-/// Switching kind updates port, user and host when they still hold the old defaults.
-fn change_kind(cfg: &mut ConnConfig, kind: DbKind) {
-    if kind == cfg.kind {
-        return;
-    }
-    if cfg.port == cfg.kind.default_port() || cfg.port == 0 {
-        cfg.port = kind.default_port();
-    }
-    if cfg.user.is_empty() || cfg.user == cfg.kind.default_user() {
-        cfg.user = kind.default_user().into();
-    }
-    if cfg.host.is_empty() {
-        cfg.host = "localhost".into();
-    }
-    cfg.kind = kind;
-}
-
 fn server_fields(ui: &mut Ui, cfg: &mut ConnConfig) {
     ui.label("Host:");
-    ui.add(egui::TextEdit::singleline(&mut cfg.host).desired_width(300.0));
+    ui.add(egui::TextEdit::singleline(&mut cfg.host).desired_width(300.0).hint_text("e.g. 103.30.147.42 or db.example.com"));
     ui.end_row();
     ui.label("Port:");
     number_field(ui, &mut cfg.port);
@@ -146,16 +124,29 @@ fn test_result(ui: &mut Ui, d: &ConnDialog) {
 
 fn footer(ui: &mut Ui, d: &mut ConnDialog, acts: &mut Vec<Act>) {
     ui.horizontal(|ui| {
-        if ui.button("Test Connection").clicked() {
+        if ui.button("Test Connection").clicked() && filled_in(d) {
             acts.push(Act::TestConn(d.cfg.clone()));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.button("Cancel").clicked() {
                 acts.push(Act::CloseConnDialog);
             }
-            if ui.button(RichText::new("   OK   ").strong()).clicked() {
+            if ui.button(RichText::new("   OK   ").strong()).clicked() && filled_in(d) {
                 acts.push(Act::SaveConn { editing: d.editing, cfg: d.cfg.clone() });
+            }
+            if d.editing.is_none() && ui.button("Back").clicked() {
+                d.choosing_kind = true;
+                d.test = None;
             }
         });
     });
+}
+
+/// Whether the form can connect; if not, says what is missing where a test result goes.
+fn filled_in(d: &mut ConnDialog) -> bool {
+    let missing = d.cfg.missing();
+    if let Some(what) = missing {
+        d.test = Some(Err(what.into()));
+    }
+    missing.is_none()
 }

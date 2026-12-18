@@ -5,6 +5,7 @@ mod ai_cli_guide;
 mod ai_settings;
 mod conn_auth;
 mod conn_backup;
+mod conn_kind;
 mod connection;
 mod new_db;
 mod recovery;

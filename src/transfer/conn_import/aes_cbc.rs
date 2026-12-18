@@ -9,13 +9,13 @@ const BLOCK: usize = 16;
 /// The plain bytes, or None when `data` is not whole blocks or its padding is wrong
 /// (a wrong key or a different cipher).
 pub(super) fn decrypt(key: &[u8; BLOCK], iv: &[u8; BLOCK], data: &[u8]) -> Option<Vec<u8>> {
-    if data.is_empty() || data.len() % BLOCK != 0 {
+    if data.is_empty() || !data.len().is_multiple_of(BLOCK) {
         return None;
     }
     let aes = Aes128::new(GenericArray::from_slice(key));
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
-    for block in data.chunks_exact(BLOCK) {
+    for block in data.as_chunks::<BLOCK>().0 {
         let mut plain = GenericArray::clone_from_slice(block);
         aes.decrypt_block(&mut plain);
         out.extend(plain.iter().zip(prev).map(|(p, c)| p ^ c));
@@ -44,7 +44,7 @@ pub(super) fn encrypt(key: &[u8; BLOCK], iv: &[u8; BLOCK], plain: &[u8]) -> Vec<
     data.extend(std::iter::repeat(pad as u8).take(pad));
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
-    for block in data.chunks_exact(BLOCK) {
+    for block in data.as_chunks::<BLOCK>().0 {
         let mut b = GenericArray::clone_from_slice(block);
         b.iter_mut().zip(prev).for_each(|(x, p)| *x ^= p);
         aes.encrypt_block(&mut b);

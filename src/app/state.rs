@@ -138,11 +138,13 @@ pub struct ConnState {
     pub dbs: Vec<DbState>,
     pub expanded: bool,
     pub users: Option<Result<ResultSet, DbError>>,
+    /// Database and schema to open in the tree once the database list arrives.
+    pub reveal: Option<(String, String)>,
 }
 
 impl ConnState {
     pub fn new(cfg: ConnConfig) -> Self {
-        ConnState { cfg, status: ConnStatus::Closed, tx: None, version: String::new(), dbs: vec![], expanded: false, users: None }
+        ConnState { cfg, status: ConnStatus::Closed, tx: None, version: String::new(), dbs: vec![], expanded: false, users: None, reveal: None }
     }
 
     pub fn is_open(&self) -> bool {

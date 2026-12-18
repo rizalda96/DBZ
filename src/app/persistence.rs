@@ -8,12 +8,14 @@ use crate::domain::{AiConfig, ConnConfig};
 use crate::shared::{data_dir, fmt_time, sanitize};
 use crate::ui::theme::ThemePref;
 
+use super::recording::RestoreEntry;
 use super::recovery::RecoveryEntry;
 use super::state::SavedFile;
 
 const SETTINGS_FILE: &str = "settings.json";
 const CONNECTIONS_FILE: &str = "connections.json";
 const RECOVERY_FILE: &str = "recovery.json";
+const MONITOR_RESTORE_FILE: &str = "monitor_restore.json";
 const PREVIEW_CHARS: usize = 1200;
 
 /// Settings saved in `settings.json` next to `connections.json`.
@@ -70,11 +72,26 @@ impl Store {
     /// Replaces the recovery file (through a temporary file, so a crash mid-write
     /// leaves the old one); with no entries it is removed.
     pub fn save_recovery(&self, entries: &[RecoveryEntry]) -> Result<(), String> {
+        self.replace_json(RECOVERY_FILE, entries)
+    }
+
+    /// How to put back the servers the Server Monitor records, kept until Stop has run.
+    pub fn load_monitor_restore(&self) -> Vec<RestoreEntry> {
+        self.read_json(MONITOR_RESTORE_FILE).unwrap_or_default()
+    }
+
+    pub fn save_monitor_restore(&self, entries: &[RestoreEntry]) -> Result<(), String> {
+        self.replace_json(MONITOR_RESTORE_FILE, entries)
+    }
+
+    /// Replaces file `name` through a temporary file, so a crash mid-write leaves the old
+    /// one; with no entries it is removed.
+    fn replace_json<T: Serialize>(&self, name: &str, entries: &[T]) -> Result<(), String> {
         if !self.enabled {
             return Ok(());
         }
-        let path = self.dir.join(RECOVERY_FILE);
-        let fail = |e: std::io::Error| format!("Could not save {}: {}", RECOVERY_FILE, e);
+        let path = self.dir.join(name);
+        let fail = |e: std::io::Error| format!("Could not save {}: {}", name, e);
         if entries.is_empty() {
             return match std::fs::remove_file(&path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(fail(e)),

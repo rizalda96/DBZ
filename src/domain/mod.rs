@@ -1,6 +1,7 @@
 //! Plain data types shared by every layer: connections, schema objects and result sets.
 //! Nothing here depends on egui or on a database client.
 
+mod activity;
 mod ai;
 mod connection;
 mod database;
@@ -12,6 +13,7 @@ mod schema;
 mod sql_auth;
 mod table_parts;
 
+pub use activity::{ActivityEvent, EventKind};
 pub use ai::{AiBackendKind, AiConfig, AiImage, AiTool, ChatMsg, DbRead, Role, Segment};
 pub use connection::{ArchiveFormat, ConnConfig, DbKind};
 pub use database::{DbChoices, DbCollation, DbFile, Extension, Filegroup, FilegroupKind, MssqlDatabase, NewDatabase, PgDatabase, PRIMARY_FILEGROUP};

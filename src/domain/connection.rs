@@ -157,6 +157,29 @@ impl ConnConfig {
         self.kind == other.kind && self.host.eq_ignore_ascii_case(&other.host) && self.port == other.port && self.user == other.user
     }
 
+    /// Switches to `kind`; the port and the user go along when they still hold the old
+    /// kind's defaults (or nothing), and stay when the user typed their own.
+    pub fn set_kind(&mut self, kind: DbKind) {
+        if self.port == self.kind.default_port() || self.port == 0 {
+            self.port = kind.default_port();
+        }
+        if self.user.is_empty() || self.user == self.kind.default_user() {
+            self.user = kind.default_user().into();
+        }
+        self.kind = kind;
+    }
+
+    /// What has to be filled in before it can connect; None when nothing.
+    pub fn missing(&self) -> Option<&'static str> {
+        self.host.trim().is_empty().then_some("Enter the host: the server's name or IP address.")
+    }
+
+    /// The server it points at, whatever the connection is called: kind, host and port.
+    /// A SQL Server host already names its instance (`host\SQLEXPRESS`).
+    pub fn server_key(&self) -> String {
+        format!("{:?}|{}|{}", self.kind, self.host.trim().to_lowercase(), self.port)
+    }
+
     /// Copy that is safe to write to disk: drops the password unless the user asked to keep it.
     pub fn for_storage(&self) -> Self {
         let mut cfg = self.clone();
@@ -164,5 +187,46 @@ impl ConnConfig {
             cfg.password.clear();
         }
         cfg
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ConnConfig, DbKind};
+
+    #[test]
+    fn same_server_same_key_whatever_the_connection_name() {
+        let mut a = ConnConfig::blank(1, DbKind::PostgreSql);
+        a.name = "one".into();
+        a.host = "DB1".into();
+        let mut b = ConnConfig::blank(2, DbKind::PostgreSql);
+        b.name = "two".into();
+        b.host = " db1 ".into();
+        assert_eq!(a.server_key(), b.server_key());
+        b.port = 6543;
+        assert_ne!(a.server_key(), b.server_key());
+        let mut c = a.clone();
+        c.kind = DbKind::MySql;
+        assert_ne!(a.server_key(), c.server_key());
+    }
+
+    #[test]
+    fn another_kind_keeps_what_was_typed_and_follows_the_defaults() {
+        let mut cfg = ConnConfig::blank(1, DbKind::MySql);
+        cfg.set_kind(DbKind::PostgreSql);
+        assert_eq!((cfg.port, cfg.user.as_str()), (5432, "postgres"));
+        cfg.port = 6543;
+        cfg.user = "app".into();
+        cfg.set_kind(DbKind::SqlServer);
+        assert_eq!((cfg.kind, cfg.port, cfg.user.as_str()), (DbKind::SqlServer, 6543, "app"));
+    }
+
+    #[test]
+    fn a_connection_needs_a_host() {
+        let mut cfg = ConnConfig::blank(1, DbKind::MySql);
+        cfg.host = "  ".into();
+        assert!(cfg.missing().is_some());
+        cfg.host = "103.30.147.42".into();
+        assert_eq!(cfg.missing(), None);
     }
 }

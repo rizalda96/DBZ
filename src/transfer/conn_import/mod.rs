@@ -79,7 +79,7 @@ fn read_text(path: &Path) -> Result<String, DbError> {
 
 fn decode_text(bytes: &[u8]) -> String {
     if let Some(wide) = bytes.strip_prefix(&[0xFF, 0xFE]) {
-        let units: Vec<u16> = wide.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
+        let units: Vec<u16> = wide.as_chunks::<2>().0.iter().map(|p| u16::from_le_bytes(*p)).collect();
         return String::from_utf16_lossy(&units);
     }
     String::from_utf8_lossy(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes)).into_owned()
@@ -105,7 +105,7 @@ fn parse_port(s: &str) -> Option<u16> {
 
 fn from_hex(s: &str) -> Option<Vec<u8>> {
     let s = s.trim();
-    if s.len() % 2 != 0 || !s.is_ascii() {
+    if !s.len().is_multiple_of(2) || !s.is_ascii() {
         return None;
     }
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()

@@ -4,7 +4,6 @@ use eframe::egui::{self, Ui};
 
 use super::object_menus::archive_items;
 use crate::app::{Act, ObjMode, PaneState, Workspace};
-use crate::domain::DbKind;
 use crate::ui::theme::ThemePref;
 use crate::ui::widgets::{menu_config, menu_item, menu_style};
 
@@ -33,11 +32,7 @@ fn item_if(ui: &mut Ui, acts: &mut Vec<Act>, button: egui::Button, act: Option<A
 }
 
 fn file_menu(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
-    ui.menu_button("New Connection", |ui| {
-        for k in DbKind::ALL {
-            menu_item(ui, acts, k.label(), Act::NewConn(k));
-        }
-    });
+    menu_item(ui, acts, "New Connection…", Act::NewConn);
     menu_item(ui, acts, "Import Connections…", Act::ShowImportConns);
     menu_item(ui, acts, "Backup Connections…", Act::ShowBackupConns);
     menu_item(ui, acts, "Restore Connections…", Act::ShowRestoreConns);
@@ -109,6 +104,7 @@ fn tools_menu(ui: &mut Ui, ws: &Workspace, acts: &mut Vec<Act>) {
         acts.push(Act::SetMode(ObjMode::Backups));
         ui.close();
     }
+    item_if(ui, acts, egui::Button::new("Server Monitor"), ws.sel.cid.map(Act::OpenMonitor));
     ui.separator();
     if ui.button("AI Settings…").clicked() {
         acts.push(Act::ShowAiSettings);

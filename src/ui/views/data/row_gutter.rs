@@ -42,6 +42,10 @@ pub(super) fn show(ui: &mut Ui, t: &mut DataTab, at: &Placed) {
 /// extends the pick, scrolling when the pointer leaves the rows.
 fn pointer(ui: &Ui, t: &mut DataTab, at: &Placed, resp: &egui::Response) {
     let Some(last) = t.rows.len().checked_sub(1) else { return };
+    if resp.clicked() {
+        // egui takes the keyboard from the grid at the release.
+        t.take_keys = true;
+    }
     if !resp.is_pointer_button_down_on() {
         return;
     }

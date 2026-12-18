@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use super::cell_edit::CellEdit;
+use super::cell_pick::{CellPos, Selection};
 use super::filter_state::ValueEdit;
 use super::find_state::FindState;
 use crate::domain::{Cell, DbKind, FieldDef, Filter, Row};
@@ -30,15 +32,6 @@ impl RowState {
     }
 }
 
-/// A cell being edited in place.
-pub struct CellEdit {
-    pub row: usize,
-    pub col: usize,
-    pub text: String,
-    /// Focus the editor on the next frame.
-    pub focus: bool,
-}
-
 pub struct DataTab {
     pub id: u64,
     pub cid: u64,
@@ -49,10 +42,21 @@ pub struct DataTab {
     pub fields: Vec<FieldDef>,
     pub columns: Vec<String>,
     pub rows: Vec<RowState>,
-    pub sel: Option<(usize, usize)>,
+    /// The active cell: what is typed goes there.
+    pub sel: Option<CellPos>,
+    /// Several selected cells, by two opposite corners; the first is where it started.
+    pub block: Option<(CellPos, CellPos)>,
+    /// The primary button is held since it went down on a cell.
+    pub dragging: bool,
+    /// What was selected before each of the last two presses on a cell.
+    pub before_press: [Selection; 2],
     /// Whole rows picked in the gutter: (where the pick started, where it ends).
     pub row_pick: Option<(usize, usize)>,
     pub editing: Option<CellEdit>,
+    /// The grid takes the keyboard at the end of this frame.
+    pub take_keys: bool,
+    /// What the last fill, paste or edit did or refused, for the status bar.
+    pub notice: Option<String>,
     /// The visual filter as the user builds it; `filter_applied` is its WHERE after Apply.
     pub filter: Filter,
     pub filter_applied: String,
@@ -75,6 +79,8 @@ pub struct DataTab {
     /// The footer's page box while it is being typed in.
     pub page_text: String,
     pub scroll_to: Option<usize>,
+    /// Scroll this cell into view sideways once it is drawn.
+    pub show_cell: Option<CellPos>,
     /// The find bar (Ctrl+F) over the loaded rows.
     pub find: FindState,
     /// One record at a time, as a form, instead of the grid.
@@ -94,8 +100,13 @@ impl DataTab {
             columns: vec![],
             rows: vec![],
             sel: None,
+            block: None,
+            dragging: false,
+            before_press: Default::default(),
             row_pick: None,
             editing: None,
+            take_keys: false,
+            notice: None,
             filter: Filter::default(),
             filter_applied: String::new(),
             value_edit: None,
@@ -113,6 +124,7 @@ impl DataTab {
             refreshed: None,
             page_text: String::new(),
             scroll_to: None,
+            show_cell: None,
             find: FindState::default(),
             form: false,
         }
@@ -178,10 +190,11 @@ impl DataTab {
     }
 
     pub fn add_row(&mut self) {
+        self.commit_edit();
         self.rows.push(RowState { orig: None, cur: vec![None; self.columns.len()], deleted: false });
         let r = self.rows.len() - 1;
-        self.sel = Some((r, 0));
-        self.row_pick = None;
+        self.select_cell(r, 0);
+        self.take_keys = true;
         self.scroll_to = Some(r);
     }
 
@@ -197,6 +210,7 @@ impl DataTab {
 
     pub fn discard_changes(&mut self) {
         self.editing = None;
+        self.notice = None;
         self.find.invalidate();
         self.rows.retain(|r| r.orig.is_some());
         for r in &mut self.rows {
@@ -204,22 +218,6 @@ impl DataTab {
             if let Some(o) = &r.orig {
                 r.cur = o.clone();
             }
-        }
-    }
-
-    pub fn start_edit(&mut self, r: usize, c: usize) {
-        let text = self.rows[r].cur[c].clone().unwrap_or_default();
-        self.editing = Some(CellEdit { row: r, col: c, text, focus: true });
-    }
-
-    /// Stores the edited text in the row (an untouched NULL stays NULL).
-    pub fn commit_edit(&mut self) {
-        let Some(e) = self.editing.take() else { return };
-        let Some(row) = self.rows.get_mut(e.row) else { return };
-        let unchanged = row.cur[e.col].as_deref() == Some(e.text.as_str()) || (row.cur[e.col].is_none() && e.text.is_empty());
-        if !unchanged {
-            row.cur[e.col] = Some(e.text);
-            self.find.invalidate();
         }
     }
 
@@ -255,12 +253,15 @@ impl DataTab {
         self.offset = 0;
     }
 
-    /// `Record 3 of 116 in page 1`, `3 records selected in page 1`, or the page's
-    /// row count when no row is selected.
+    /// `Record 3 of 116 in page 1`, `3 records selected in page 1`, `6 cells selected in
+    /// page 1`, or the page's row count when no row is selected.
     pub fn record_text(&self) -> String {
         let (page, _) = self.pages();
         if let Some(p) = self.picked_rows().filter(|p| p.end() > p.start()) {
             return format!("{} records selected in page {}", p.end() - p.start() + 1, page);
+        }
+        if let Some(b) = self.cell_range().filter(|b| self.row_pick.is_none() && b.count() > 1) {
+            return format!("{} cells selected in page {}", b.count(), page);
         }
         match self.sel {
             Some((r, _)) => format!("Record {} of {} in page {}", self.offset + r + 1, self.total_rows(), page),

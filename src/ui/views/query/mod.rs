@@ -48,6 +48,16 @@ pub fn editor_with_results(ui: &mut Ui, t: &mut QueryTab, cat: &Catalog, acts: &
     editor::panel(ui, t, cat, acts);
 }
 
+/// The SQL editor alone, filling the space (the Server Monitor's SQL tab).
+pub fn editor_only(ui: &mut Ui, t: &mut QueryTab, cat: &Catalog, acts: &mut Vec<Act>) {
+    editor::panel(ui, t, cat, acts);
+}
+
+/// The results alone: Message, Summary and the result tabs (the Server Monitor's Result tab).
+pub fn results_only(ui: &mut Ui, t: &mut QueryTab, acts: &mut Vec<Act>) {
+    results::contents(ui, t, acts);
+}
+
 /// Runs the editor's SQL (or its selection), as EXPLAIN when asked; results land in
 /// `t` when the worker answers.
 pub fn start_run(t: &mut QueryTab, explain: bool, acts: &mut Vec<Act>) {

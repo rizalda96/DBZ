@@ -5,7 +5,6 @@ use eframe::egui::{self, RichText, Ui};
 use super::object_menus::{db_menu, multi_menu, object_menu, open_act, DbTarget};
 use super::objects_toolbar;
 use crate::app::{Act, ConnState, DbState, ObjMode, ObjRef, Pick, Workspace};
-use crate::domain::DbKind;
 use crate::shared::fmt_bytes;
 use crate::ui::icons::{self, Icon};
 use crate::ui::theme::pal;
@@ -68,10 +67,8 @@ fn welcome(ui: &mut Ui, acts: &mut Vec<Act>) {
         ui.label(RichText::new("Welcome to DBZ").size(20.0).strong());
         ui.label(RichText::new("Select a connection on the left, or create a new one.").color(pal().muted));
         ui.add_space(12.0);
-        for k in DbKind::ALL {
-            if ui.button(format!("New {} Connection…", k.label())).clicked() {
-                acts.push(Act::NewConn(k));
-            }
+        if ui.button("New Connection…").clicked() {
+            acts.push(Act::NewConn);
         }
     });
 }
